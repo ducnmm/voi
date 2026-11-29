@@ -9,21 +9,45 @@ struct ChatView: View {
     @State private var draft = ""
     @State private var sharePayload: InviteSharePayload?
     @State private var shareError: String?
+    @State private var reportingMessage: ChatMessage?
+    @State private var blockingAuthor: Player?
+    @State private var reportSubmitted = false
+
+    private var visibleMessages: [ChatMessage] {
+        viewModel.messages.filter { message in
+            !store.isBlocked(message.author.id) && !store.isMessageReported(message.id)
+        }
+    }
 
     var body: some View {
         VStack(spacing: 0) {
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(spacing: VoiSpacing.md) {
-                        ForEach(viewModel.messages) { message in
-                            ChatBubble(message: message, isMine: message.author.id == viewModel.myId)
+                        ForEach(visibleMessages) { message in
+                            let isMine = message.author.id == viewModel.myId
+                            ChatBubble(message: message, isMine: isMine)
                                 .id(message.id)
+                                .contextMenu {
+                                    if !isMine {
+                                        Button(role: .destructive) {
+                                            reportingMessage = message
+                                        } label: {
+                                            Label("Report message", systemImage: "flag")
+                                        }
+                                        Button(role: .destructive) {
+                                            blockingAuthor = message.author
+                                        } label: {
+                                            Label("Block user", systemImage: "hand.raised")
+                                        }
+                                    }
+                                }
                         }
                     }
                     .padding(VoiSpacing.lg)
                 }
-                .onChange(of: viewModel.messages.count) { _, _ in
-                    if let last = viewModel.messages.last {
+                .onChange(of: visibleMessages.count) { _, _ in
+                    if let last = visibleMessages.last {
                         withAnimation { proxy.scrollTo(last.id, anchor: .bottom) }
                     }
                 }
@@ -60,6 +84,43 @@ struct ChatView: View {
         } message: {
             Text(shareError ?? "")
         }
+        .confirmationDialog(
+            "Report message",
+            isPresented: Binding(
+                get: { reportingMessage != nil },
+                set: { if !$0 { reportingMessage = nil } }
+            ),
+            titleVisibility: .visible
+        ) {
+            Button("Spam or scam", role: .destructive) { submitMessageReport() }
+            Button("Harassment or abuse", role: .destructive) { submitMessageReport() }
+            Button("Inappropriate content", role: .destructive) { submitMessageReport() }
+            Button("Cancel", role: .cancel) { reportingMessage = nil }
+        } message: {
+            Text("This message will be hidden from your chat immediately.")
+        }
+        .alert(
+            "Block user?",
+            isPresented: Binding(
+                get: { blockingAuthor != nil },
+                set: { if !$0 { blockingAuthor = nil } }
+            )
+        ) {
+            Button("Block", role: .destructive) {
+                if let author = blockingAuthor {
+                    store.blockUser(author.id)
+                }
+                blockingAuthor = nil
+            }
+            Button("Cancel", role: .cancel) { blockingAuthor = nil }
+        } message: {
+            Text("You will no longer see messages or reviews from this user. You can unblock them anytime in Settings.")
+        }
+        .alert("Report submitted", isPresented: $reportSubmitted) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("Thanks for helping keep the community safe. This content has been hidden.")
+        }
         .task {
             viewModel.configure(
                 api: environment.apiClient,
@@ -76,6 +137,14 @@ struct ChatView: View {
         .onDisappear { viewModel.stop() }
     }
 
+    private func submitMessageReport() {
+        if let message = reportingMessage {
+            store.reportMessage(message.id)
+            reportSubmitted = true
+        }
+        reportingMessage = nil
+    }
+
     private func shareGroupInvite(groupId: String, name: String) async {
         guard let token = environment.authSession.token else { return }
         do {
@@ -86,8 +155,11 @@ struct ChatView: View {
             let url = URL(string: response.invite.inviteUrl)
                 ?? VoiDeepLink.joinGroup(token: response.invite.token).url
             sharePayload = InviteSharePayload(
-                title: "Join \(name)",
-                detail: "Scan or tap the link to join this group.",
+                title: String(
+                    format: NSLocalizedString("Join %@", comment: "group invite share title"),
+                    name
+                ),
+                detail: NSLocalizedString("Scan or tap the link to join this group.", comment: "group invite share detail"),
                 url: url
             )
         } catch {
@@ -104,7 +176,7 @@ struct ChatView: View {
                 .padding(.horizontal, VoiSpacing.lg)
                 .padding(.vertical, VoiSpacing.md)
                 .background(VoiColor.surface, in: Capsule())
-                .overlay(Capsule().stroke(VoiColor.line, lineWidth: 1))
+                .overlay(Capsule().stroke(VoiColor.line, lineWidth: 0.5))
                 .accessibilityIdentifier(A11y.Chat.input)
 
             Button {

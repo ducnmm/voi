@@ -19,7 +19,11 @@
     "db:migrate": "pnpm --filter @voi/api db:migrate",
     "db:deploy": "pnpm --filter @voi/api db:deploy",
     "db:seed": "pnpm --filter @voi/api db:seed",
-    "db:studio": "pnpm --filter @voi/api db:studio"
+    "db:studio": "pnpm --filter @voi/api db:studio",
+    "ui:atlas": "node tools/ui-atlas/run.mjs",
+    "ui:atlas:web": "node tools/ui-atlas/run.mjs --only web",
+    "ui:atlas:ios": "node tools/ui-atlas/run.mjs --only ios",
+    "ui:atlas:board": "node tools/ui-atlas/server.mjs"
   },
   "devDependencies": {
     "@railway/cli": "^5.71.0",

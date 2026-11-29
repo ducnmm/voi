@@ -39,24 +39,27 @@ final class SessionDetailViewModel: ObservableObject {
 
     var statusBanner: String {
         if session.isCancelled {
-            return "This session was cancelled."
+            return NSLocalizedString("This session was cancelled.", comment: "status cancelled")
         }
         switch myStatus {
         case .joined:
-            return "You're in for this session."
+            return NSLocalizedString("You're in for this session.", comment: "status joined")
         case .waitlisted:
             if let position = session.participants.first(where: { $0.player.id == currentPlayer.id })?.waitlistPosition {
-                return "You're #\(position) on the waitlist."
+                return String(
+                    format: NSLocalizedString("You're #%lld on the waitlist.", comment: "status waitlist pos"),
+                    position
+                )
             }
-            return "You're on the waitlist."
+            return NSLocalizedString("You're on the waitlist.", comment: "status waitlist")
         case .maybe:
-            return "You marked yourself as maybe."
+            return NSLocalizedString("You marked yourself as maybe.", comment: "status maybe")
         case .declined, .cancelled:
-            return "You're not going."
+            return NSLocalizedString("You're not going.", comment: "status declined")
         case .none:
             return session.isFull
-                ? "Session is full — join to get on the waitlist."
-                : "Tap Join to grab a spot."
+                ? NSLocalizedString("Session is full — join to get on the waitlist.", comment: "status full")
+                : NSLocalizedString("Tap Join to grab a spot.", comment: "status open")
         }
     }
 
@@ -260,7 +263,7 @@ final class SessionDetailViewModel: ObservableObject {
         session.endsAt = draft.endsAt
         session.courtCount = draft.courtCount
         session.maxPlayers = draft.maxPlayers
-        session.skillLevel = draft.skillLevel
+        session.skillLevels = draft.skillLevels
         session.fixedPricePerPlayerVnd = draft.fixedPricePerPlayerVnd
         session.feeTotalVnd = draft.fixedPricePerPlayerVnd == nil ? draft.feeTotalVnd : nil
         session.shuttlecockCostVnd = draft.fixedPricePerPlayerVnd == nil ? draft.shuttlecockCostVnd : nil

@@ -4,12 +4,15 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useState,
   type ReactNode,
 } from "react";
 import { setRuntimeLanguage } from "./locale-state";
 import english from "@/locales/en.json";
+const useIsoLayoutEffect =
+  typeof window !== "undefined" ? useLayoutEffect : useEffect;
 export type Language = "vi" | "en";
 type Translate = (
   text: string | null | undefined,
@@ -23,7 +26,7 @@ const LocaleContext = createContext<{
 } | null>(null);
 export function I18nProvider({ children }: { children: ReactNode }) {
   const [language, setValue] = useState<Language>("vi");
-  useEffect(() => {
+  useIsoLayoutEffect(() => {
     const saved = localStorage.getItem("voi.language");
     if (saved === "en" || saved === "vi") {
       setRuntimeLanguage(saved);

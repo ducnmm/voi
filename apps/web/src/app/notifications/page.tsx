@@ -9,7 +9,8 @@ import { useResource } from "@/lib/use-resource";
 import { useAuth } from "@/lib/auth";
 import { request } from "@/lib/api-client";
 import type { AppNotification } from "@/lib/api-types";
-import { ErrorNote, Spinner } from "@/components/ui";
+import { Loading } from "@/components/loading";
+import { ErrorNote } from "@/components/ui";
 const labels: Record<string, string> = {
   SESSION_REMINDER: "Sắp đến giờ ra sân",
   SESSION_CHANGED: "Kèo có thay đổi",
@@ -78,7 +79,7 @@ function Notifications() {
       />
       {resource.error && <ErrorNote message={resource.error} />}
       {resource.loading ? (
-        <Spinner />
+        <Loading />
       ) : !resource.data?.notifications.length ? (
         <Empty icon="bell" title={t("Mọi thứ đã được cập nhật")}>
           {t("Lời nhắc và thay đổi của kèo sẽ xuất hiện ở đây.")}

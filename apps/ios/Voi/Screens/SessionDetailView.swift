@@ -6,7 +6,6 @@ struct SessionDetailView: View {
     @EnvironmentObject private var store: DemoStore
     @EnvironmentObject private var environment: AppEnvironment
     @State private var editing = false
-    @State private var paying = false
     @State private var showingCalendar = false
     @State private var showingChat = false
     @State private var addingScore = false
@@ -82,8 +81,11 @@ struct SessionDetailView: View {
                     if let inviteUrl = session.inviteUrl, let url = URL(string: inviteUrl) {
                         Button {
                             sharePayload = InviteSharePayload(
-                                title: "Join this session",
-                                detail: "Scan or tap the link to join \(session.title).",
+                                title: NSLocalizedString("Join this session", comment: "invite share title"),
+                                detail: String(
+                                    format: NSLocalizedString("Scan or tap the link to join %@.", comment: "invite share detail"),
+                                    session.title
+                                ),
                                 url: url
                             )
                         } label: {
@@ -133,14 +135,6 @@ struct SessionDetailView: View {
                     groupId: groupId,
                     request: draft.request
                 )
-            }
-        }
-        .sheet(isPresented: $paying) {
-            PaymentQRView(
-                amount: viewModel.myUnpaidAmount ?? session.perPlayerCostVnd ?? 0,
-                sessionTitle: session.title
-            ) {
-                Task { await viewModel.markPaid(viewModel.currentPlayer) }
             }
         }
         .sheet(isPresented: $showingCalendar) {
@@ -311,21 +305,26 @@ struct SessionDetailView: View {
 
     // MARK: - Gallery
 
+    @ViewBuilder
     private var gallery: some View {
-        TabView {
-            ForEach(Array(session.photos.enumerated()), id: \.offset) { _, url in
-                SessionCoverImage(url: url)
-                    .frame(maxWidth: .infinity)
-                    .clipped()
+        if session.photos.isEmpty {
+            SessionCoverImage(url: nil)
+                .frame(maxWidth: .infinity)
+                .frame(height: 200)
+                .clipped()
+                .clipShape(RoundedRectangle(cornerRadius: VoiRadius.card, style: .continuous))
+        } else {
+            TabView {
+                ForEach(Array(session.photos.enumerated()), id: \.offset) { _, url in
+                    SessionCoverImage(url: url)
+                        .frame(maxWidth: .infinity)
+                        .clipped()
+                }
             }
+            .tabViewStyle(.page(indexDisplayMode: session.photos.count > 1 ? .always : .never))
+            .frame(height: 220)
+            .clipShape(RoundedRectangle(cornerRadius: VoiRadius.card, style: .continuous))
         }
-        .tabViewStyle(.page(indexDisplayMode: session.photos.count > 1 ? .always : .never))
-        .frame(height: 220)
-        .clipShape(RoundedRectangle(cornerRadius: VoiRadius.card, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: VoiRadius.card, style: .continuous)
-                .stroke(VoiColor.line, lineWidth: 1)
-        )
     }
 
     // MARK: - Summary
@@ -336,9 +335,20 @@ struct SessionDetailView: View {
                 .font(.title3.bold())
 
             HStack {
-                CapsuleLabel("\(session.joinedPlayerCount)/\(session.maxPlayers) joined")
-                CapsuleLabel("\(session.waitlistCount) waiting")
-                CapsuleLabel(session.skillLevel.label, systemImage: "figure.badminton")
+                CapsuleLabel(
+                    String(
+                        format: NSLocalizedString("%lld/%lld joined", comment: "joined count"),
+                        session.joinedPlayerCount,
+                        session.maxPlayers
+                    )
+                )
+                CapsuleLabel(
+                    String(
+                        format: NSLocalizedString("%lld waiting", comment: "waitlist count"),
+                        session.waitlistCount
+                    )
+                )
+                CapsuleLabel(session.skillLabel, systemImage: "figure.badminton")
             }
 
             Label(timeRange, systemImage: "clock")
@@ -367,12 +377,8 @@ struct SessionDetailView: View {
                 Label(joinTitle, systemImage: joinIsActive ? "checkmark.circle.fill" : "plus.circle.fill")
                     .font(.headline)
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, VoiSpacing.md)
-                    .background(joinIsActive ? VoiColor.court : VoiColor.court.opacity(0.14))
-                    .foregroundStyle(joinIsActive ? Color.white : VoiColor.court)
-                    .clipShape(RoundedRectangle(cornerRadius: VoiRadius.control, style: .continuous))
             }
-            .buttonStyle(.plain)
+            .voiActionButton(prominent: joinIsActive)
             .disabled(session.isCancelled)
             .accessibilityIdentifier(A11y.Session.join)
 
@@ -446,17 +452,18 @@ struct SessionDetailView: View {
                 .font(.subheadline)
 
                 if let owed = viewModel.myUnpaidAmount {
-                    Button { paying = true } label: {
-                        Label("Pay \(CurrencyFormatter.vnd(owed))", systemImage: "qrcode")
-                            .font(.subheadline.weight(.semibold))
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, VoiSpacing.sm)
-                            .background(VoiColor.court.opacity(0.14))
-                            .foregroundStyle(VoiColor.court)
-                            .clipShape(RoundedRectangle(cornerRadius: VoiRadius.compact, style: .continuous))
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier(A11y.Session.pay)
+                    Label(
+                        String(
+                            format: NSLocalizedString("Your share is %@. Settle directly with the host at the court.", comment: "direct payment note"),
+                            CurrencyFormatter.vnd(owed)
+                        ),
+                        systemImage: "banknote"
+                    )
+                    .font(.footnote)
+                    .foregroundStyle(VoiColor.muted)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(VoiSpacing.md)
+                    .background(VoiColor.fill, in: RoundedRectangle(cornerRadius: VoiRadius.compact, style: .continuous))
                 }
 
                 if !session.joinedParticipants.isEmpty {
@@ -492,7 +499,7 @@ struct SessionDetailView: View {
         }
     }
 
-    private func costRow(_ label: String, _ amount: Int?) -> some View {
+    private func costRow(_ label: LocalizedStringKey, _ amount: Int?) -> some View {
         HStack {
             Text(label)
                 .foregroundStyle(VoiColor.muted)
@@ -583,12 +590,11 @@ struct SessionDetailView: View {
                         Text("\(participant.waitlistPosition ?? 0)")
                             .font(.caption.weight(.bold))
                             .frame(width: 28, height: 28)
-                            .background(VoiColor.background)
-                            .clipShape(Circle())
+                            .background(VoiColor.fill, in: Circle())
 
                         Text(participant.player.displayName)
                         Spacer()
-                        Text(participant.player.skillLevel.label)
+                        Text(LocalizedStringKey(participant.player.skillLevel.label))
                             .foregroundStyle(VoiColor.muted)
                     }
                     .font(.subheadline)
@@ -618,7 +624,7 @@ private enum DuplicateSessionError: LocalizedError {
 }
 
 private struct RSVPButton: View {
-    let title: String
+    let title: LocalizedStringKey
     let systemImage: String
     let isActive: Bool
     let activeColor: Color
@@ -627,23 +633,17 @@ private struct RSVPButton: View {
 
     var body: some View {
         Button(action: action) {
-            VStack(spacing: VoiSpacing.xs) {
-                Image(systemName: systemImage)
-                    .font(.title3)
-                Text(title)
-                    .font(.caption.weight(.semibold))
-            }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, VoiSpacing.md)
-            .background(isActive ? activeColor.opacity(0.16) : VoiColor.background)
-            .foregroundStyle(isActive ? activeColor : VoiColor.muted)
-            .clipShape(RoundedRectangle(cornerRadius: VoiRadius.compact, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: VoiRadius.compact, style: .continuous)
-                    .stroke(isActive ? activeColor : VoiColor.line, lineWidth: 1)
-            )
+            Label(title, systemImage: systemImage)
+                .font(.subheadline.weight(.semibold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
+                .frame(maxWidth: .infinity)
         }
-        .buttonStyle(.plain)
+        .voiActionButton(
+            prominent: isActive,
+            tint: isActive ? activeColor : VoiColor.muted,
+            size: .regular
+        )
         .accessibilityIdentifier(accessibilityId)
         .accessibilityLabel(title)
     }
@@ -663,7 +663,9 @@ private struct PlayerSlot: View {
             Spacer()
         }
         .padding(VoiSpacing.sm)
-        .background(VoiColor.background)
-        .clipShape(RoundedRectangle(cornerRadius: VoiRadius.compact, style: .continuous))
+        .background(
+            VoiColor.fill,
+            in: RoundedRectangle(cornerRadius: VoiRadius.compact, style: .continuous)
+        )
     }
 }

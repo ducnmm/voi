@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Voi UI Atlas — Multi-Platform Screen Review Studio</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-row">
+      <div class="brand">
+        <span class="brand-dot" aria-hidden="true">V</span>
+        <div>
+          <h1>Voi UI Atlas</h1>
+          <p id="metaSummary" class="meta-summary">Đang tải dữ liệu ảnh chụp…</p>
+        </div>
+      </div>
+
+      <div class="controls-inline">
+        <div class="segmented" id="themeSwitch" role="group" aria-label="Hiển thị ảnh Sáng/Tối">
+          <button data-theme-mode="both" class="active">🌗 Sáng + Tối</button>
+          <button data-theme-mode="light">☀️ Chỉ Sáng</button>
+          <button data-theme-mode="dark">🌙 Chỉ Tối</button>
+        </div>
+
+        <button id="openCompareBtn" class="btn btn-secondary">⇄ So sánh</button>
+        <button id="openExportBtn" class="btn btn-primary">
+          📋 Xuất Feedback <span id="feedbackCountBadge" class="pill">0</span>
+        </button>
+        <button id="refreshBtn" class="btn btn-icon" title="Tải lại danh sách ảnh mới nhất">↻</button>
+      </div>
+    </div>
+
+    <div class="topbar-row subbar">
+      <div id="platformToggles" class="platform-toggles" aria-label="Nền tảng hiển thị"></div>
+
+      <div class="filters-right">
+        <input id="searchInput" type="search" class="search-input" placeholder="Tìm màn hình, tên file..." />
+        <select id="statusFilter" class="select-input" aria-label="Lọc trạng thái">
+          <option value="all">Tất cả trạng thái</option>
+          <option value="needs-work">🔴 Cần sửa / Có pin</option>
+          <option value="approved">✅ Đã duyệt</option>
+          <option value="unreviewed">⚪ Chưa duyệt</option>
+        </select>
+        <div class="segmented compact" id="densitySwitch" role="group" aria-label="Kích thước">
+          <button data-density="sm">Nhỏ</button>
+          <button data-density="md" class="active">Vừa</button>
+          <button data-density="lg">Lớn</button>
+        </div>
+      </div>
+    </div>
+
+    <nav id="groupTabs" class="group-tabs" aria-label="Nhóm màn hình"></nav>
+  </header>
+
+  <main class="canvas">
+    <div id="ios18Banner" class="banner hidden"></div>
+    <div id="matrixRoot" class="matrix-root"></div>
+  </main>
+
+  <!-- Full-Res Lightbox & Pin Inspector -->
+  <div id="inspectorModal" class="modal hidden" role="dialog" aria-modal="true" aria-label="Chi tiết màn hình & Ghi chú">
+    <div class="inspector-shell">
+      <header class="inspector-header">
+        <div class="inspector-title-wrap">
+          <button id="prevScreenBtn" class="btn btn-icon" title="Màn hình trước (←)">←</button>
+          <button id="nextScreenBtn" class="btn btn-icon" title="Màn hình tiếp (→)">→</button>
+          <div>
+            <h2 id="inspectorTitle"></h2>
+            <p id="inspectorSubtitle" class="muted-small"></p>
+          </div>
+        </div>
+
+        <div id="inspectorTargetTabs" class="segmented compact"></div>
+
+        <div class="controls-inline">
+          <div class="segmented compact" id="inspectorThemeTabs">
+            <button data-theme="light">☀️ Sáng</button>
+            <button data-theme="dark">🌙 Tối</button>
+          </div>
+          <div class="segmented compact" id="inspectorZoomTabs">
+            <button data-zoom="fit" class="active">Vừa khung</button>
+            <button data-zoom="100">100%</button>
+            <button data-zoom="150">150%</button>
+          </div>
+          <button id="inspectorCompareBtn" class="btn btn-secondary">⇄ So sánh màn này</button>
+          <button id="closeInspectorBtn" class="btn btn-icon" title="Đóng (Esc)">✕</button>
+        </div>
+      </header>
+
+      <div class="inspector-body">
+        <div class="inspector-stage-wrap">
+          <div class="pin-hint">
+            <span>📍 Click trực tiếp lên bất kỳ vị trí nào trên ảnh để chấm pin ghi chú</span>
+            <span class="kbd-hints">←/→ chuyển màn · L/D đổi Sáng/Tối · Esc đóng</span>
+          </div>
+          <div id="inspectorStage" class="inspector-stage">
+            <div id="inspectorImageContainer" class="inspector-image-container">
+              <img id="inspectorImg" alt="" draggable="false" />
+              <div id="inspectorPinsLayer" class="pins-layer"></div>
+            </div>
+            <div id="inspectorMissing" class="missing-large hidden"></div>
+          </div>
+        </div>
+
+        <aside class="inspector-sidebar">
+          <div class="sidebar-section">
+            <div class="sidebar-row-between">
+              <span class="label-upper">Trạng thái màn hình</span>
+              <div class="status-pills" id="inspectorStatusPills">
+                <button data-status="unreviewed">Chưa xem</button>
+                <button data-status="needs-work">Cần sửa</button>
+                <button data-status="approved">Đã duyệt</button>
+              </div>
+            </div>
+            <div id="inspectorFiles" class="file-chips"></div>
+          </div>
+
+          <div id="pinComposer" class="sidebar-section composer hidden">
+            <div class="sidebar-row-between">
+              <strong id="composerTitle">Pin mới</strong>
+              <button id="cancelPinBtn" class="btn-text">Huỷ</button>
+            </div>
+            <div id="tagPicker" class="tag-picker"></div>
+            <textarea id="pinTextInput" rows="4" placeholder="Mô tả điểm cần chỉnh (vd: Tab bar trên iOS 26 che mất card cuối, nút tạo kèo lệch spacing...)"></textarea>
+            <div class="composer-actions">
+              <span class="muted-small">⌘/Ctrl + Enter để lưu</span>
+              <button id="savePinBtn" class="btn btn-primary">Lưu pin</button>
+            </div>
+          </div>
+
+          <div class="sidebar-section pins-list-section">
+            <div class="sidebar-row-between">
+              <span class="label-upper">Ghi chú trên màn hình này (<span id="screenPinsCount">0</span>)</span>
+            </div>
+            <div id="inspectorPinsList" class="pins-list"></div>
+          </div>
+        </aside>
+      </div>
+    </div>
+  </div>
+
+  <!-- Compare / Diff Modal -->
+  <div id="compareModal" class="modal hidden" role="dialog" aria-modal="true" aria-label="So sánh màn hình">
+    <div class="compare-shell">
+      <header class="inspector-header">
+        <div class="controls-inline">
+          <h2>So sánh trực quan</h2>
+          <select id="compareScreenSelect" class="select-input"></select>
+        </div>
+        <div class="segmented compact" id="compareModeTabs">
+          <button data-mode="side" class="active">Cạnh nhau</button>
+          <button data-mode="curtain">Kéo màn (Slider)</button>
+          <button data-mode="onion">Chồng lớp (Opacity)</button>
+        </div>
+        <button id="closeCompareBtn" class="btn btn-icon">✕</button>
+      </header>
+
+      <div class="compare-pickers">
+        <div class="picker-group">
+          <span class="badge-a">A</span>
+          <select id="compareLeftTarget" class="select-input"></select>
+          <select id="compareLeftTheme" class="select-input">
+            <option value="light">☀️ Sáng</option>
+            <option value="dark">🌙 Tối</option>
+          </select>
+        </div>
+        <button id="swapCompareBtn" class="btn btn-secondary">⇄ Đổi A/B</button>
+        <div class="picker-group">
+          <span class="badge-b">B</span>
+          <select id="compareRightTarget" class="select-input"></select>
+          <select id="compareRightTheme" class="select-input">
+            <option value="light">☀️ Sáng</option>
+            <option value="dark">🌙 Tối</option>
+          </select>
+        </div>
+        <div id="compareSliderControl" class="slider-control hidden">
+          <label for="compareRange" id="compareRangeLabel">50%</label>
+          <input id="compareRange" type="range" min="0" max="100" value="50" />
+        </div>
+      </div>
+
+      <div id="compareStage" class="compare-stage"></div>
+    </div>
+  </div>
+
+  <!-- Export Feedback Drawer -->
+  <div id="exportModal" class="modal hidden" role="dialog" aria-modal="true" aria-label="Xuất Feedback Prompt">
+    <div class="export-shell">
+      <header class="inspector-header">
+        <div>
+          <h2>Xuất Feedback để sửa UI</h2>
+          <p class="muted-small">Tất cả ghi chú cũng tự động lưu trên máy tại <code>tools/ui-atlas/output/notes.json</code></p>
+        </div>
+        <button id="closeExportBtn" class="btn btn-icon">✕</button>
+      </header>
+      <div class="export-body">
+        <div class="export-toolbar">
+          <label class="checkbox-inline">
+            <input type="checkbox" id="includeResolvedCheck" />
+            Bao gồm cả pin đã đánh dấu xong
+          </label>
+          <div class="controls-inline">
+            <button id="downloadNotesBtn" class="btn btn-secondary">⬇ Tải notes.json</button>
+            <button id="copyFeedbackBtn" class="btn btn-primary">📋 Copy Prompt gửi Antigravity</button>
+          </div>
+        </div>
+        <textarea id="exportTextarea" class="export-textarea" readonly></textarea>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

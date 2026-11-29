@@ -133,22 +133,25 @@ describe("GET /v1/sessions feed", () => {
     expect(titles[0]).toBe("Many");
   });
 
-  it("filters by skill and venue (case-insensitive)", async () => {
+  it("filters by skill (multi-skill) and venue (case-insensitive)", async () => {
     const host = await devLogin(app, "feed_filter@voi.test");
     const gid = await createGroup(app, host.token);
     await createSession(app, host.token, gid, {
       title: "Adv",
-      skillLevel: "ADVANCED",
+      skillLevels: ["TBK", "KHA"],
       venueName: "Hoa Lu"
     });
     await createSession(app, host.token, gid, {
       title: "Beg",
-      skillLevel: "BEGINNER",
+      skillLevels: ["NEWBIE", "YEU"],
       venueName: "Phu Tho"
     });
 
     expect(
-      (await feed(host.token, "?skill=ADVANCED")).sessions.map((s: any) => s.title)
+      (await feed(host.token, "?skill=KHA")).sessions.map((s: any) => s.title)
+    ).toEqual(["Adv"]);
+    expect(
+      (await feed(host.token, "?skill=TBK")).sessions.map((s: any) => s.title)
     ).toEqual(["Adv"]);
     expect(
       (await feed(host.token, "?venue=hoa")).sessions.map((s: any) => s.title)

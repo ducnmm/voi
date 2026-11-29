@@ -9,6 +9,7 @@ import { request, uploadImage } from "@/lib/api-client";
 import { RequireAuth } from "@/components/require-auth";
 import { Avatar, Title, skillLabels } from "@/components/primitives";
 import { Icon } from "@/components/icon";
+import { Loading } from "@/components/loading";
 import { ErrorNote } from "@/components/ui";
 import type { UserProfile } from "@/lib/api-types";
 export default function ProfilePage() {
@@ -24,7 +25,7 @@ function Profile() {
   const { user, token, updateUser } = useAuth();
   const [name, setName] = useState(user?.displayName ?? "");
   const [skill, setSkill] = useState<SkillLevel>(
-    user?.defaultSkillLevel ?? "INTERMEDIATE",
+    user?.defaultSkillLevel ?? "TB",
   );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -165,7 +166,7 @@ function Profile() {
           </div>
         )}
         <button className="btn btn-primary" disabled={busy || !name.trim()}>
-          {busy ? t("Đang lưu…") : t("Lưu thay đổi")}
+          {busy ? <Loading variant="inline" label={t("Đang lưu…")} /> : t("Lưu thay đổi")}
         </button>
       </form>
       <Link href="/settings" className="card row">

@@ -31,6 +31,16 @@ enum UITestLaunch {
         ProcessInfo.processInfo.environment["VOI_UI_TEST_NAME"] ?? "Host"
     }
 
+    static var language: String {
+        let value = ProcessInfo.processInfo.environment["VOI_UI_TEST_LANGUAGE"] ?? "en"
+        return value == "vi" ? "vi" : "en"
+    }
+
+    static var theme: String {
+        let value = ProcessInfo.processInfo.environment["VOI_UI_TEST_THEME"] ?? "light"
+        return ["light", "dark", "system"].contains(value) ? value : "light"
+    }
+
     static var inviteToken: String? {
         let args = ProcessInfo.processInfo.arguments
         guard let index = args.firstIndex(of: "-UITestInviteToken"),
@@ -54,8 +64,8 @@ enum UITestLaunch {
 
         if reset {
             UserDefaults.standard.removeObject(forKey: "didOnboard")
-            UserDefaults.standard.set("en", forKey: "appLanguage")
-            UserDefaults.standard.set("light", forKey: "appTheme")
+            UserDefaults.standard.set(language, forKey: "appLanguage")
+            UserDefaults.standard.set(theme, forKey: "appTheme")
             KeychainStore.set(nil, for: "accessToken")
             KeychainStore.set(nil, for: "refreshToken")
         }

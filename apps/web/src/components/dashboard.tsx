@@ -9,7 +9,8 @@ import { useResource } from "@/lib/use-resource";
 import type { GroupSummary } from "@/lib/api-types";
 import { Icon } from "./icon";
 import { Title, Empty, skillLabels } from "./primitives";
-import { ErrorNote, Spinner } from "./ui";
+import { Loading } from "./loading";
+import { ErrorNote } from "./ui";
 import { VenuePicker } from "./venue-picker";
 import type { VenueSummary } from "@/lib/normalization";
 export function Dashboard() {
@@ -105,12 +106,12 @@ export function Dashboard() {
             </Select>
           </label>
           <button className="btn btn-primary" disabled={busy || !name.trim()}>
-            {busy ? t("Đang tạo…") : t("Tạo nhóm")}
+            {busy ? <Loading variant="inline" label={t("Đang tạo…")} /> : t("Tạo nhóm")}
           </button>
         </form>
       )}
       {resource.loading ? (
-        <Spinner />
+        <Loading />
       ) : !resource.data?.groups.length ? (
         <Empty icon="people" title={t("Nhóm đầu tiên của bạn")}>
           {t("Tạo một nhóm, rủ những người bạn quen và bắt đầu lên kèo.")}

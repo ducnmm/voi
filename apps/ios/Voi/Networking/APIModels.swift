@@ -62,7 +62,9 @@ struct VenueDTO: Codable, Identifiable, Hashable {
     let id: String
     let name: String
     let address: String?
+    var district: String? = nil
     let areaCode: String?
+    var areaLabel: String? = nil
     let latitude: Double?
     let longitude: Double?
     let mapsUrl: String
@@ -72,6 +74,89 @@ struct VenueDTO: Codable, Identifiable, Hashable {
 
 struct VenuesResponse: Codable {
     let venues: [VenueDTO]
+}
+
+// MARK: - Community listings (public Facebook-sourced badminton posts)
+
+struct CommunityAreaDTO: Codable, Identifiable, Hashable {
+    let code: String
+    let label: String
+
+    var id: String { code }
+}
+
+struct CommunityAreasResponse: Codable {
+    let areas: [CommunityAreaDTO]
+}
+
+struct CommunitySourceDTO: Codable, Hashable {
+    let id: String
+    let name: String
+    let platform: String
+    let url: String
+}
+
+struct CommunityListingDTO: Codable, Identifiable, Hashable {
+    let id: String
+    let title: String
+    let description: String?
+    let startsAt: String
+    let endsAt: String?
+    let timeZone: String
+    let venue: VenueDTO
+    let skillLevels: [SkillLevel]
+    let feeVnd: Int?
+    let requestedPlayers: Int?
+    let organizerName: String?
+    let hostPhone: String?
+    let source: CommunitySourceDTO
+    let sourceUrl: String
+    let sourcePostedAt: String?
+    let lastVerifiedAt: String
+    let effectiveStatus: String
+    let stale: Bool
+}
+
+struct CommunityListingFeedResponse: Codable {
+    let listings: [CommunityListingDTO]
+    let nextCursor: String?
+}
+
+struct CommunityListingDetailResponse: Codable {
+    let listing: CommunityListingDTO
+}
+
+struct CommunityReportRequest: Codable {
+    let type: String
+    let note: String?
+    let reporterContact: String?
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(type, forKey: .type)
+        if let note, !note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            try container.encode(note.trimmingCharacters(in: .whitespacesAndNewlines), forKey: .note)
+        }
+        if let reporterContact, !reporterContact.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            try container.encode(reporterContact.trimmingCharacters(in: .whitespacesAndNewlines), forKey: .reporterContact)
+        }
+    }
+}
+
+struct CommunityReportResponse: Codable {
+    let reportId: String
+    let status: String
+}
+
+struct CommunityEventRequest: Codable {
+    let type: String
+    let contactType: String?
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(type, forKey: .type)
+        try container.encodeIfPresent(contactType, forKey: .contactType)
+    }
 }
 
 struct GroupsResponse: Codable {
@@ -154,7 +239,7 @@ struct CreateSessionRequest: Codable {
     let maxPlayers: Int?
     let feeTotalVnd: Int?
     let shuttlecockCostVnd: Int?
-    let skillLevel: SkillLevel
+    let skillLevels: [SkillLevel]
     let visibility: String
     let costTrackingEnabled: Bool?
     let feePerPlayerVnd: Int?
@@ -433,13 +518,13 @@ struct UpdateSessionRequest: Codable {
     let maxPlayers: Int?
     let feeTotalVnd: Int?
     let shuttlecockCostVnd: Int?
-    let skillLevel: SkillLevel?
+    let skillLevels: [SkillLevel]?
     let feePerPlayerVnd: Int?
     let imageUrls: [String]?
     var venueId: String? = nil
 
     enum CodingKeys: String, CodingKey {
-        case title, startsAt, endsAt, venueName, courtCount, maxPlayers, feeTotalVnd, shuttlecockCostVnd, skillLevel, feePerPlayerVnd, imageUrls, venueId
+        case title, startsAt, endsAt, venueName, courtCount, maxPlayers, feeTotalVnd, shuttlecockCostVnd, skillLevels, feePerPlayerVnd, imageUrls, venueId
     }
 
     func encode(to encoder: Encoder) throws {
@@ -452,7 +537,7 @@ struct UpdateSessionRequest: Codable {
         try container.encodeIfPresent(maxPlayers, forKey: .maxPlayers)
         try container.encodeIfPresent(feeTotalVnd, forKey: .feeTotalVnd)
         try container.encodeIfPresent(shuttlecockCostVnd, forKey: .shuttlecockCostVnd)
-        try container.encodeIfPresent(skillLevel, forKey: .skillLevel)
+        try container.encodeIfPresent(skillLevels, forKey: .skillLevels)
         try container.encodeIfPresent(feePerPlayerVnd, forKey: .feePerPlayerVnd)
         try container.encodeIfPresent(imageUrls, forKey: .imageUrls)
         // Editing a matched venue back to free text explicitly detaches its identity.
@@ -655,6 +740,7 @@ struct SessionDTO: Codable, Identifiable, Hashable {
     let shuttlecockCostVnd: Int?
     let currency: String
     let skillLevel: SkillLevel
+    var skillLevels: [SkillLevel]? = nil
     let visibility: String
     let costTrackingEnabled: Bool?
     let feePerPlayerVnd: Int?

@@ -171,14 +171,8 @@ private struct PersonRow: View {
 
             RatingBadge(rating: person.averageRating, reviewCount: person.reviewCount)
         }
-        .padding(VoiSpacing.lg)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(VoiColor.surface)
-        .clipShape(RoundedRectangle(cornerRadius: VoiRadius.card, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: VoiRadius.card, style: .continuous)
-                .stroke(VoiColor.line, lineWidth: 1)
-        )
+        .voiCard()
         .contentShape(RoundedRectangle(cornerRadius: VoiRadius.card, style: .continuous))
     }
 
@@ -203,10 +197,26 @@ struct PersonDetailView: View {
     @EnvironmentObject private var store: DemoStore
     @EnvironmentObject private var environment: AppEnvironment
     @State private var reviewsList: [Review] = []
+    @State private var confirmBlock = false
+    @State private var showingReportUser = false
+    @State private var reportingReview: Review?
+    @State private var reportSubmitted = false
 
     /// Live profile from the store so a freshly written review shows at once.
     private var current: PersonProfile {
         store.person(id: person.id) ?? person
+    }
+
+    private var isOtherUser: Bool {
+        current.player.id != environment.authSession.currentPlayer.id
+    }
+
+    private var isBlocked: Bool {
+        store.isBlocked(current.player.id)
+    }
+
+    private var visibleReviews: [Review] {
+        reviewsList.filter { !store.isBlocked($0.author.id) && !store.isReviewReported($0.id) }
     }
 
     private func toggleFollow() async {
@@ -221,7 +231,11 @@ struct PersonDetailView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: VoiSpacing.lg) {
                 header
-                reviews
+                if isBlocked {
+                    blockedBanner
+                } else {
+                    reviews
+                }
             }
             .padding(VoiSpacing.lg)
         }
@@ -229,7 +243,94 @@ struct PersonDetailView: View {
         .navigationTitle(current.name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
+        .toolbar(.hidden, for: .tabBar)
+        .toolbar {
+            if isOtherUser {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        Button(role: .destructive) {
+                            showingReportUser = true
+                        } label: {
+                            Label("Report user", systemImage: "flag")
+                        }
+                        if isBlocked {
+                            Button {
+                                store.unblockUser(current.player.id)
+                            } label: {
+                                Label("Unblock user", systemImage: "hand.raised.slash")
+                            }
+                        } else {
+                            Button(role: .destructive) {
+                                confirmBlock = true
+                            } label: {
+                                Label("Block user", systemImage: "hand.raised")
+                            }
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
+                    }
+                    .accessibilityLabel("More")
+                }
+            }
+        }
+        .confirmationDialog("Report user", isPresented: $showingReportUser, titleVisibility: .visible) {
+            Button("Spam or fake profile", role: .destructive) { reportSubmitted = true }
+            Button("Harassment or abuse", role: .destructive) { reportSubmitted = true }
+            Button("Inappropriate content", role: .destructive) { reportSubmitted = true }
+            Button("Cancel", role: .cancel) {}
+        }
+        .confirmationDialog(
+            "Report review",
+            isPresented: Binding(
+                get: { reportingReview != nil },
+                set: { if !$0 { reportingReview = nil } }
+            ),
+            titleVisibility: .visible
+        ) {
+            Button("Spam or fake review", role: .destructive) { submitReviewReport() }
+            Button("Harassment or abuse", role: .destructive) { submitReviewReport() }
+            Button("Inappropriate content", role: .destructive) { submitReviewReport() }
+            Button("Cancel", role: .cancel) { reportingReview = nil }
+        }
+        .alert("Block user?", isPresented: $confirmBlock) {
+            Button("Block", role: .destructive) {
+                store.blockUser(current.player.id)
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("You will no longer see messages or reviews from this user. You can unblock them anytime in Settings.")
+        }
+        .alert("Report submitted", isPresented: $reportSubmitted) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("Thanks for helping keep the community safe. This content has been hidden.")
+        }
         .task { await loadReviews() }
+    }
+
+    private func submitReviewReport() {
+        if let review = reportingReview {
+            store.reportReview(review.id)
+            reportSubmitted = true
+        }
+        reportingReview = nil
+    }
+
+    private var blockedBanner: some View {
+        VStack(alignment: .leading, spacing: VoiSpacing.md) {
+            Label("User blocked", systemImage: "hand.raised.fill")
+                .font(.headline)
+                .foregroundStyle(VoiColor.ink)
+            Text("Messages and reviews from this user are hidden.")
+                .font(.subheadline)
+                .foregroundStyle(VoiColor.muted)
+            Button("Unblock user") {
+                store.unblockUser(current.player.id)
+            }
+            .voiTintedButton(size: .regular)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .voiCard()
     }
 
     private func loadReviews() async {
@@ -261,12 +362,8 @@ struct PersonDetailView: View {
                     Button { Task { await toggleFollow() } } label: {
                         Text(store.isFollowing(current.player.id) ? "Following" : "Follow")
                             .font(.subheadline.weight(.semibold))
-                            .padding(.horizontal, VoiSpacing.md)
-                            .padding(.vertical, VoiSpacing.sm)
-                            .background(store.isFollowing(current.player.id) ? VoiColor.court : VoiColor.court.opacity(0.14), in: Capsule())
-                            .foregroundStyle(store.isFollowing(current.player.id) ? Color.white : VoiColor.court)
                     }
-                    .buttonStyle(.plain)
+                    .voiCompactButton(prominent: store.isFollowing(current.player.id))
                     .accessibilityIdentifier(A11y.People.follow)
                 }
             }
@@ -304,15 +401,29 @@ struct PersonDetailView: View {
             .foregroundStyle(VoiColor.ink)
             .frame(maxWidth: .infinity, alignment: .leading)
 
-        if reviewsList.isEmpty {
+        if visibleReviews.isEmpty {
             Text("No reviews yet")
                 .font(.subheadline)
                 .foregroundStyle(VoiColor.muted)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .voiCard()
         } else {
-            ForEach(reviewsList) { review in
+            ForEach(visibleReviews) { review in
                 ReviewCard(review: review)
+                    .contextMenu {
+                        if review.author.id != environment.authSession.currentPlayer.id {
+                            Button(role: .destructive) {
+                                reportingReview = review
+                            } label: {
+                                Label("Report review", systemImage: "flag")
+                            }
+                            Button(role: .destructive) {
+                                store.blockUser(review.author.id)
+                            } label: {
+                                Label("Block user", systemImage: "hand.raised")
+                            }
+                        }
+                    }
             }
         }
     }
@@ -372,7 +483,7 @@ private struct RatingBadge: View {
                 .foregroundStyle(VoiColor.muted)
                 .padding(.horizontal, VoiSpacing.sm)
                 .padding(.vertical, VoiSpacing.xs)
-                .background(VoiColor.background, in: Capsule())
+                .background(VoiColor.fill, in: Capsule())
         } else {
             HStack(spacing: VoiSpacing.xs) {
                 Image(systemName: "star.fill")

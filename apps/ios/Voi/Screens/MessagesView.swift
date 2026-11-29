@@ -180,9 +180,16 @@ struct MessagesView: View {
     }
 
     private func groupSubtitle(_ group: GroupSummary) -> String {
-        let members = "\(group.memberCount) members"
+        let members = String(
+            format: NSLocalizedString("%lld members", comment: "group member count"),
+            group.memberCount
+        )
         if let upcoming = group.upcomingSessionCount, upcoming > 0 {
-            return "\(members) · \(upcoming) upcoming"
+            let upcomingLabel = String(
+                format: NSLocalizedString("%lld upcoming", comment: "upcoming sessions count"),
+                upcoming
+            )
+            return "\(members) · \(upcomingLabel)"
         }
         return members
     }

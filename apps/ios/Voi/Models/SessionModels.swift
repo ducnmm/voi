@@ -1,21 +1,76 @@
 import CoreLocation
 import SwiftUI
 
-enum SkillLevel: String, Codable, CaseIterable, Identifiable {
-    case beginner = "BEGINNER"
-    case intermediate = "INTERMEDIATE"
-    case advanced = "ADVANCED"
+enum SkillLevel: String, Codable, CaseIterable, Identifiable, Hashable {
     case open = "OPEN"
+    case newbie = "NEWBIE"
+    case yeu = "YEU"
+    case tby = "TBY"
+    case tbMinus = "TB_MINUS"
+    case tb = "TB"
+    case tbPlus = "TB_PLUS"
+    case tbk = "TBK"
+    case kha = "KHA"
 
     var id: String { rawValue }
 
+    static let ladder: [SkillLevel] = [.newbie, .yeu, .tby, .tbMinus, .tb, .tbPlus, .tbk, .kha]
+
     var label: String {
         switch self {
-        case .beginner: "Beginner"
-        case .intermediate: "Intermediate"
-        case .advanced: "Advanced"
         case .open: "Open"
+        case .newbie: "Newbie"
+        case .yeu: "Weak"
+        case .tby: "TBY"
+        case .tbMinus: "TB-"
+        case .tb: "TB"
+        case .tbPlus: "TB+"
+        case .tbk: "TBK"
+        case .kha: "Strong"
         }
+    }
+
+    var localizedLabel: String {
+        NSLocalizedString(label, comment: "skill level")
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        let raw = try container.decode(String.self)
+        if let exact = SkillLevel(rawValue: raw) {
+            self = exact
+            return
+        }
+        switch raw {
+        case "BEGINNER": self = .yeu
+        case "INTERMEDIATE": self = .tb
+        case "ADVANCED": self = .kha
+        default: self = .open
+        }
+    }
+
+    static func normalized(_ levels: [SkillLevel]) -> [SkillLevel] {
+        if levels.isEmpty || levels.contains(.open) {
+            return [.open]
+        }
+        let set = Set(levels)
+        let sorted = ladder.filter { set.contains($0) }
+        return sorted.isEmpty ? [.open] : sorted
+    }
+
+    static func formatRange(_ levels: [SkillLevel]) -> String {
+        let norm = normalized(levels)
+        if norm.count == 1, let only = norm.first {
+            return only.localizedLabel
+        }
+        let indices = norm.compactMap { ladder.firstIndex(of: $0) }
+        if indices.count == norm.count,
+           let first = indices.first,
+           let last = indices.last,
+           last - first == norm.count - 1 {
+            return "\(norm.first!.localizedLabel) – \(norm.last!.localizedLabel)"
+        }
+        return norm.map(\.localizedLabel).joined(separator: " · ")
     }
 }
 
@@ -93,7 +148,12 @@ struct SessionSummary: Identifiable, Hashable {
     var venueName: String
     var courtCount: Int
     var maxPlayers: Int
-    var skillLevel: SkillLevel
+    var skillLevels: [SkillLevel]
+    var skillLevel: SkillLevel {
+        get { skillLevels.first ?? .open }
+        set { skillLevels = SkillLevel.normalized([newValue]) }
+    }
+    var skillLabel: String { SkillLevel.formatRange(skillLevels) }
     var feeTotalVnd: Int?
     var shuttlecockCostVnd: Int?
     /// When set, every player pays this fixed amount (host-set price); otherwise
@@ -217,10 +277,10 @@ extension SessionSummary {
 // MARK: - Display helpers
 
 extension SessionSummary {
-    /// Photos to show in the UI. Falls back to deterministic mock images so a
-    /// card always has at least one photo until the backend serves real ones.
+    /// Real event photos uploaded for this session. When empty, views display a
+    /// clean native badminton cover illustration rather than random placeholder stock.
     var photos: [URL] {
-        imageUrls.isEmpty ? Mock.imageUrls(seed: id) : imageUrls
+        imageUrls
     }
 
     /// "07:00-09:00"
@@ -263,7 +323,12 @@ struct SessionFilter: Equatable {
     }
 
     func matches(_ session: SessionSummary) -> Bool {
-        if !skillLevels.isEmpty, !skillLevels.contains(session.skillLevel) { return false }
+        if !skillLevels.isEmpty {
+            let sessionSet = Set(session.skillLevels)
+            if !sessionSet.contains(.open) && skillLevels.isDisjoint(with: sessionSet) {
+                return false
+            }
+        }
         if !venues.isEmpty, !venues.contains(session.venueName) { return false }
         if availableOnly, session.isFull { return false }
         return true
@@ -491,7 +556,7 @@ extension SessionSummary {
         venue = dto.venue
         courtCount = dto.courtCount
         maxPlayers = dto.maxPlayers
-        skillLevel = dto.skillLevel
+        skillLevels = SkillLevel.normalized(dto.skillLevels ?? [dto.skillLevel])
         feeTotalVnd = dto.feeTotalVnd
         shuttlecockCostVnd = dto.shuttlecockCostVnd
         // Fixed price from server; prefer explicit feePerPlayerVnd over recomputing.
@@ -555,7 +620,7 @@ struct CreateSessionDraft {
     let maxPlayers: Int
     let feeTotalVnd: Int
     let shuttlecockCostVnd: Int
-    let skillLevel: SkillLevel
+    let skillLevels: [SkillLevel]
     let fixedPricePerPlayerVnd: Int?
     var repeatsWeekly: Bool = false
     var imageUrls: [String] = []
@@ -572,7 +637,7 @@ struct CreateSessionDraft {
             maxPlayers: maxPlayers,
             feeTotalVnd: feeTotalVnd,
             shuttlecockCostVnd: shuttlecockCostVnd,
-            skillLevel: skillLevel,
+            skillLevels: skillLevels,
             fixedPricePerPlayerVnd: fixedPricePerPlayerVnd,
             repeatsWeekly: false,
             imageUrls: imageUrls,
@@ -582,6 +647,7 @@ struct CreateSessionDraft {
 
     var request: CreateSessionRequest {
         let fixed = fixedPricePerPlayerVnd
+        let normalizedSkills = SkillLevel.normalized(skillLevels)
         return CreateSessionRequest(
             title: title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : title,
             startsAt: APIDateFormatter.string(from: startsAt),
@@ -593,7 +659,7 @@ struct CreateSessionDraft {
             // When fixed price is set, omit split fees so the server uses feePerPlayerVnd.
             feeTotalVnd: fixed == nil ? feeTotalVnd : nil,
             shuttlecockCostVnd: fixed == nil ? shuttlecockCostVnd : nil,
-            skillLevel: skillLevel,
+            skillLevels: normalizedSkills,
             visibility: "PRIVATE_LINK",
             costTrackingEnabled: true,
             feePerPlayerVnd: fixed,
@@ -606,6 +672,7 @@ struct CreateSessionDraft {
 
     var updateRequest: UpdateSessionRequest {
         let fixed = fixedPricePerPlayerVnd
+        let normalizedSkills = SkillLevel.normalized(skillLevels)
         return UpdateSessionRequest(
             title: title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : title,
             startsAt: APIDateFormatter.string(from: startsAt),
@@ -615,7 +682,7 @@ struct CreateSessionDraft {
             maxPlayers: maxPlayers,
             feeTotalVnd: fixed == nil ? feeTotalVnd : nil,
             shuttlecockCostVnd: fixed == nil ? shuttlecockCostVnd : nil,
-            skillLevel: skillLevel,
+            skillLevels: normalizedSkills,
             feePerPlayerVnd: fixed,
             imageUrls: imageUrls,
             venueId: venueId
@@ -626,7 +693,10 @@ struct CreateSessionDraft {
 enum CurrencyFormatter {
     static func vnd(_ amount: Int?) -> String {
         guard let amount else {
-            return "Not set"
+            return NSLocalizedString("Negotiable", comment: "fee not set / negotiable")
+        }
+        if amount == 0 {
+            return NSLocalizedString("Free", comment: "zero fee")
         }
 
         let formatter = NumberFormatter()

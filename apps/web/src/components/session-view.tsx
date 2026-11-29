@@ -8,9 +8,11 @@ import { request, type RsvpChoice } from "@/lib/api-client";
 import { useResource } from "@/lib/use-resource";
 import type { SessionDetail, MatchResult } from "@/lib/api-types";
 import { formatSessionTime, formatVnd } from "@/lib/format";
+import { formatSkillLevels } from "@voi/shared";
 import { Icon } from "./icon";
-import { Avatar, Cover, Title, skillLabels } from "./primitives";
-import { ErrorNote, Spinner } from "./ui";
+import { Avatar, Title, skillLabels } from "./primitives";
+import { Loading } from "./loading";
+import { ErrorNote } from "./ui";
 import { ShareSheet, QRCode } from "./share-sheet";
 import { Dialog } from "./dialog";
 import { PhotoGallery } from "./photo-gallery";
@@ -89,7 +91,7 @@ export function SessionView({ sessionId }: { sessionId: string }) {
         </button>
       </div>
     ) : (
-      <Spinner />
+      <Loading />
     );
   if (mode !== "view")
     return (
@@ -199,7 +201,9 @@ export function SessionView({ sessionId }: { sessionId: string }) {
                 <Icon name="court" size={14} />
                 {session.courtCount} {t("sân")}
               </span>
-              <span className="chip">{t(skillLabels[session.skillLevel])}</span>
+              <span className="chip">
+                {formatSkillLevels(session.skillLevels ?? [session.skillLevel])}
+              </span>
               <a
                 className="chip chip-green"
                 href={sessionMapsHref(session) ?? undefined}

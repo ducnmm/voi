@@ -5,7 +5,12 @@ import { useI18n } from "@/lib/i18n";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import type { SkillLevel } from "@voi/shared";
+import {
+  SKILL_LEVEL_LABELS,
+  SKILL_LEVELS,
+  normalizeSkillLevels,
+  type SkillLevel,
+} from "@voi/shared";
 import { useAuth } from "@/lib/auth";
 import {
   api,
@@ -18,7 +23,8 @@ import type { GroupSummary, SessionDetail } from "@/lib/api-types";
 import { Icon } from "./icon";
 import { Title, skillLabels } from "./primitives";
 import { SessionMap } from "./session-map";
-import { ErrorNote, Spinner } from "./ui";
+import { Loading } from "./loading";
+import { ErrorNote } from "./ui";
 import { VenuePicker } from "./venue-picker";
 import { validVenueCoordinate } from "@/lib/normalization";
 function localTime(date: Date) {
@@ -68,9 +74,20 @@ export function SessionForm({
   );
   const [courts, setCourts] = useState(session?.courtCount ?? 2);
   const [players, setPlayers] = useState(session?.maxPlayers ?? 8);
-  const [skill, setSkill] = useState<SkillLevel>(
-    session?.skillLevel ?? "INTERMEDIATE",
+  const [skillLevels, setSkillLevels] = useState<SkillLevel[]>(
+    session?.skillLevels ?? (session?.skillLevel ? [session.skillLevel] : ["TB"]),
   );
+  function toggleSkill(level: SkillLevel) {
+    if (level === "OPEN") {
+      setSkillLevels(["OPEN"]);
+      return;
+    }
+    const withoutOpen = skillLevels.filter((item) => item !== "OPEN");
+    const next = withoutOpen.includes(level)
+      ? withoutOpen.filter((item) => item !== level)
+      : [...withoutOpen, level];
+    setSkillLevels(next.length ? normalizeSkillLevels(next) : ["OPEN"]);
+  }
   const [fixed, setFixed] = useState(
     !session || session.feePerPlayerVnd != null,
   );
@@ -116,7 +133,7 @@ export function SessionForm({
         endsAt: new Date(end).toISOString(),
         courtCount: courts,
         maxPlayers: players,
-        skillLevel: skill,
+        skillLevels,
         visibility,
         costTrackingEnabled: true,
         feeTotalVnd: fixed ? 0 : courtFee,
@@ -202,7 +219,7 @@ export function SessionForm({
         </Link>
       </div>
     );
-  if (groups.loading) return <Spinner />;
+  if (groups.loading) return <Loading />;
   return (
     <div className="stack form-section">
       <Link
@@ -266,19 +283,25 @@ export function SessionForm({
                   setLatitude(validVenueCoordinate(selected) ? String(selected.latitude) : "");
                   setLongitude(validVenueCoordinate(selected) ? String(selected.longitude) : "");
                 }} />
-              <label>
-                {t("Trình độ")}
-                <Select
-                  value={skill}
-                  onValueChange={(value) => setSkill(value as SkillLevel)}
-                >
-                  {Object.entries(skillLabels).map(([key, value]) => (
-                    <option key={key} value={key}>
-                      {value}
-                    </option>
-                  ))}
-                </Select>
-              </label>
+              <div className="full">
+                <span style={{ display: "block", marginBottom: 8 }}>{t("Trình độ (chọn nhiều)")}</span>
+                <div className="row wrap" style={{ gap: 8 }}>
+                  {SKILL_LEVELS.map((level) => {
+                    const active = skillLevels.includes(level);
+                    return (
+                      <button
+                        key={level}
+                        type="button"
+                        className={`chip ${active ? "chip-green" : ""}`}
+                        aria-pressed={active}
+                        onClick={() => toggleSkill(level)}
+                      >
+                        {t(SKILL_LEVEL_LABELS[level])}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
             </div>
           </section>
           <section className="card stack">
@@ -418,7 +441,7 @@ export function SessionForm({
                 role="status"
                 style={{ fontSize: "var(--type-footnote)", marginTop: 8 }}
               >
-                {t("Đang tải ảnh…")}
+                <Loading variant="inline" label={t("Đang tải ảnh…")} />
               </p>
             )}
           </section>
@@ -562,11 +585,13 @@ export function SessionForm({
           </section>
           {error && <ErrorNote message={error} />}
           <button className="btn btn-primary" disabled={busy || uploading}>
-            {busy
-              ? t("Đang lưu…")
-              : editing
-                ? t("Lưu thay đổi")
-                : t("Tạo kèo & rủ bạn")}
+            {busy ? (
+              <Loading variant="inline" label={t("Đang lưu…")} />
+            ) : editing ? (
+              t("Lưu thay đổi")
+            ) : (
+              t("Tạo kèo & rủ bạn")
+            )}
           </button>
         </form>
       )}

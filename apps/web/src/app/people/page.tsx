@@ -7,7 +7,8 @@ import { Title, Avatar, Empty, skillLabels } from "@/components/primitives";
 import { Icon } from "@/components/icon";
 import { useResource } from "@/lib/use-resource";
 import type { Person } from "@/lib/api-types";
-import { ErrorNote, Spinner } from "@/components/ui";
+import { Loading } from "@/components/loading";
+import { ErrorNote } from "@/components/ui";
 export default function PeoplePage() {
   return (
     <RequireAuth>
@@ -62,7 +63,7 @@ function People() {
       </div>
       {error && <ErrorNote message={error} />}
       {loading ? (
-        <Spinner />
+        <Loading />
       ) : !people.length ? (
         <Empty icon="people" title={t("Chưa tìm thấy người chơi")}>
           {t("Tham gia một nhóm để kết nối với những người cùng đam mê.")}

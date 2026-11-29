@@ -2,12 +2,10 @@
 import Link from "next/link";
 import Image from "next/image";
 import { useEffect, useState, type ReactNode } from "react";
-import { useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
 import { Icon } from "./icon";
 
 export function PublicShell({ children }: { children: ReactNode }) {
-  const { user } = useAuth();
   const { t, language, setLanguage } = useI18n();
   const [dark, setDark] = useState(false);
   useEffect(() => {
@@ -32,7 +30,7 @@ export function PublicShell({ children }: { children: ReactNode }) {
             document.documentElement.dataset.theme = next ? "dark" : "light";
             localStorage.setItem("voi.theme", next ? "dark" : "light");
           }}><Icon name="sun" size={18} /></button>
-          <Link className="btn btn-secondary" href={user ? "/" : "/login"}>{user ? t("Kèo của tôi") : t("Đăng nhập")}</Link>
+          <Link className="btn btn-secondary" href="/login">{t("Đăng nhập")}</Link>
         </div>
       </nav>
     </header>

@@ -1,8 +1,40 @@
+import { Prisma } from "@prisma/client";
 import type { FastifyInstance } from "fastify";
+import type { z } from "zod";
 import { UpdateNotificationPreferenceSchema } from "@voi/shared";
 import { prisma } from "../db/prisma.js";
 import { getAuthenticatedUserId } from "../plugins/auth.js";
 import { notFound } from "../utils/api-error.js";
+
+type PreferenceUpdate = z.output<typeof UpdateNotificationPreferenceSchema>;
+
+async function ensureNotificationPreference(
+  userId: string,
+  update?: PreferenceUpdate
+) {
+  try {
+    return await prisma.notificationPreference.upsert({
+      where: { userId },
+      update: update ?? {},
+      create: { userId, ...update }
+    });
+  } catch (err) {
+    if (
+      err instanceof Prisma.PrismaClientKnownRequestError &&
+      err.code === "P2002"
+    ) {
+      return update
+        ? prisma.notificationPreference.update({
+            where: { userId },
+            data: update
+          })
+        : prisma.notificationPreference.findUniqueOrThrow({
+            where: { userId }
+          });
+    }
+    throw err;
+  }
+}
 
 export async function notificationRoutes(app: FastifyInstance): Promise<void> {
   app.get(
@@ -10,11 +42,7 @@ export async function notificationRoutes(app: FastifyInstance): Promise<void> {
     { preHandler: app.authenticate },
     async (request) => {
       const userId = getAuthenticatedUserId(request);
-      const preference = await prisma.notificationPreference.upsert({
-        where: { userId },
-        update: {},
-        create: { userId }
-      });
+      const preference = await ensureNotificationPreference(userId);
 
       return {
         preference: presentPreference(preference)
@@ -28,14 +56,7 @@ export async function notificationRoutes(app: FastifyInstance): Promise<void> {
     async (request) => {
       const userId = getAuthenticatedUserId(request);
       const body = UpdateNotificationPreferenceSchema.parse(request.body);
-      const preference = await prisma.notificationPreference.upsert({
-        where: { userId },
-        update: body,
-        create: {
-          userId,
-          ...body
-        }
-      });
+      const preference = await ensureNotificationPreference(userId, body);
 
       return {
         preference: presentPreference(preference)

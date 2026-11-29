@@ -26,7 +26,9 @@ enum A11y {
         static let create = "home.create"
         static let hosts = "home.hosts"
         static let players = "home.players"
+        static let feedPicker = "home.feedPicker"
         static func card(_ id: String) -> String { "session.card.\(id)" }
+        static func communityCard(_ id: String) -> String { "community.card.\(id)" }
     }
 
     enum Messages {

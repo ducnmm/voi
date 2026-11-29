@@ -18,7 +18,7 @@ final class HomeViewModel: ObservableObject {
     @Published var savedOnly = false
 
     var activeGroupName: String {
-        activeGroup?.name ?? "Local Badminton"
+        activeGroup?.name ?? NSLocalizedString("My Badminton Group", comment: "default group name")
     }
 
     // Always allowed: the create flow falls back to a local session offline.
@@ -159,7 +159,7 @@ final class HomeViewModel: ObservableObject {
             venueName: draft.venueName,
             courtCount: draft.courtCount,
             maxPlayers: draft.maxPlayers,
-            skillLevel: draft.skillLevel,
+            skillLevels: draft.skillLevels,
             feeTotalVnd: draft.feeTotalVnd,
             shuttlecockCostVnd: draft.shuttlecockCostVnd,
             fixedPricePerPlayerVnd: draft.fixedPricePerPlayerVnd,
@@ -190,10 +190,10 @@ final class HomeViewModel: ObservableObject {
         let response = try await apiClient.createGroup(
             token: token,
             request: CreateGroupRequest(
-                name: "Local Badminton",
-                description: "Local development group",
-                defaultVenueName: "Ky Hoa Badminton",
-                defaultSkillLevel: .intermediate
+                name: NSLocalizedString("My Badminton Group", comment: "default group name"),
+                description: nil,
+                defaultVenueName: nil,
+                defaultSkillLevel: .open
             )
         )
         return response.group
@@ -224,8 +224,42 @@ private enum LocalAppError: LocalizedError {
     }
 }
 
+private enum HomeFeedItem: Identifiable {
+    case native(SessionSummary)
+    case community(CommunityListingDTO)
+
+    var id: String {
+        switch self {
+        case .native(let session): "native-\(session.id)"
+        case .community(let listing): "community-\(listing.id)"
+        }
+    }
+
+    var startsAt: Date {
+        switch self {
+        case .native(let session): session.startsAt
+        case .community(let listing): listing.startDate
+        }
+    }
+
+    var priceVnd: Int {
+        switch self {
+        case .native(let session): session.perPlayerCostVnd ?? 0
+        case .community(let listing): listing.feeVnd ?? 0
+        }
+    }
+
+    var openSpots: Int {
+        switch self {
+        case .native(let session): session.availableSlots
+        case .community(let listing): listing.requestedPlayers ?? 0
+        }
+    }
+}
+
 struct HomeView: View {
     @ObservedObject var viewModel: HomeViewModel
+    @StateObject private var communityViewModel = CommunityFeedViewModel()
     @EnvironmentObject private var store: DemoStore
     @EnvironmentObject private var environment: AppEnvironment
     @State private var peopleSheet: PeopleSheet?
@@ -234,28 +268,71 @@ struct HomeView: View {
     @State private var showingMap = false
     @State private var isCreatingSession = false
 
+    private var hasAnyActiveFilter: Bool {
+        viewModel.filter.isActive || communityViewModel.hasActiveFilters
+    }
+
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: VoiSpacing.md) {
-                    if viewModel.isLoading && viewModel.upcomingSessions.isEmpty {
+                    if viewModel.isLoading && unifiedItems.isEmpty {
                         ProgressView()
                             .frame(maxWidth: .infinity, minHeight: 180)
                     } else {
-                        if viewModel.filter.isActive && !viewModel.showPast {
+                        if hasAnyActiveFilter && !viewModel.showPast {
                             FilterSummaryBar(
                                 filter: viewModel.filter,
-                                onClear: { viewModel.filter = SessionFilter() }
+                                extraChips: communityViewModel.activeFilterSummaryChips,
+                                onClear: {
+                                    viewModel.filter = SessionFilter()
+                                    Task { await communityViewModel.clearFilters(api: environment.apiClient) }
+                                }
                             )
                         }
 
-                        if displayedSessions.isEmpty {
+                        if unifiedItems.isEmpty {
                             emptyState
                         } else {
-                            SessionListContent(
-                                sessions: displayedSessions,
-                                currentPlayer: viewModel.currentPlayer
-                            )
+                            ForEach(unifiedItems) { item in
+                                switch item {
+                                case .native(let session):
+                                    NavigationLink {
+                                        SessionDetailView(session: session, currentPlayer: viewModel.currentPlayer)
+                                    } label: {
+                                        SessionCard(session: session)
+                                    }
+                                    .buttonStyle(.plain)
+                                    .accessibilityIdentifier(A11y.Home.card(session.id))
+                                    .accessibilityLabel(session.title)
+
+                                case .community(let listing):
+                                    NavigationLink {
+                                        CommunityListingDetailView(initialListing: listing)
+                                    } label: {
+                                        CommunityListingCard(listing: listing)
+                                    }
+                                    .buttonStyle(.plain)
+                                    .accessibilityIdentifier(A11y.Home.communityCard(listing.id))
+                                }
+                            }
+
+                            if !viewModel.showPast && !viewModel.savedOnly && communityViewModel.nextCursor != nil {
+                                Button {
+                                    Task { await communityViewModel.loadMore(api: environment.apiClient) }
+                                } label: {
+                                    if communityViewModel.isLoadingMore {
+                                        ProgressView()
+                                            .frame(maxWidth: .infinity)
+                                    } else {
+                                        Text("Load more sessions")
+                                            .font(.subheadline.weight(.semibold))
+                                            .frame(maxWidth: .infinity)
+                                    }
+                                }
+                                .voiTintedButton(size: .regular)
+                                .disabled(communityViewModel.isLoadingMore)
+                            }
                         }
                     }
                 }
@@ -263,7 +340,9 @@ struct HomeView: View {
             }
             .scrollIndicators(.hidden)
             .refreshable {
-                await viewModel.reload()
+                async let nativeTask: Void = viewModel.reload()
+                async let communityTask: Void = communityViewModel.reload(api: environment.apiClient)
+                _ = await (nativeTask, communityTask)
             }
             .background(VoiColor.background)
             .background(widthReader)
@@ -288,7 +367,7 @@ struct HomeView: View {
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { showingFilter = true } label: {
-                        Image(systemName: viewModel.filter.isActive
+                        Image(systemName: hasAnyActiveFilter
                             ? "line.3.horizontal.decrease.circle.fill"
                             : "line.3.horizontal.decrease.circle")
                     }
@@ -304,7 +383,9 @@ struct HomeView: View {
                 }
             }
             .task {
-                await viewModel.bootstrap()
+                async let nativeBoot: Void = viewModel.bootstrap()
+                async let communityBoot: Void = communityViewModel.bootstrap(api: environment.apiClient)
+                _ = await (nativeBoot, communityBoot)
                 let api = environment.apiClient
                 let token = environment.authSession.token
                 await store.loadSaved(api: api, token: token)
@@ -312,12 +393,15 @@ struct HomeView: View {
                 await store.loadFollowing(api: api, token: token)
             }
             .sheet(isPresented: $showingFilter) {
-                SessionFilterView(viewModel: viewModel)
+                SessionFilterView(viewModel: viewModel, communityViewModel: communityViewModel)
                     .presentationDetents([.large, .medium])
                     .presentationDragIndicator(.visible)
             }
             .sheet(isPresented: $showingMap) {
-                MapBrowseView(sessions: viewModel.upcomingSessions)
+                MapBrowseView(
+                    sessions: viewModel.upcomingSessions,
+                    communityListings: viewModel.showPast || viewModel.savedOnly ? [] : matchingCommunityListings
+                )
             }
             .sheet(isPresented: $isCreatingSession) {
                 CreateSessionView(groupName: viewModel.activeGroupName) { draft in
@@ -378,12 +462,53 @@ struct HomeView: View {
         return list
     }
 
+    private var matchingCommunityListings: [CommunityListingDTO] {
+        guard !viewModel.showPast && !viewModel.savedOnly else { return [] }
+        let query = viewModel.searchText.trimmingCharacters(in: .whitespaces).lowercased()
+        let activeSkills = viewModel.filter.skillLevels
+        return communityViewModel.displayedListings.filter { listing in
+            if viewModel.filter.availableOnly && !listing.isOpen { return false }
+            if !activeSkills.isEmpty {
+                let listingSet = Set(listing.skillLevels)
+                if !listingSet.contains(.open) && activeSkills.isDisjoint(with: listingSet) {
+                    return false
+                }
+            }
+            if !viewModel.filter.venues.isEmpty && !viewModel.filter.venues.contains(listing.displayHeadline) { return false }
+            if !query.isEmpty {
+                let hay = [
+                    listing.displayHeadline,
+                    listing.title,
+                    listing.displayArea ?? "",
+                    listing.displayAddress ?? "",
+                    listing.organizerName ?? "",
+                ].joined(separator: " ").lowercased()
+                if !hay.contains(query) { return false }
+            }
+            return true
+        }
+    }
+
+    private var unifiedItems: [HomeFeedItem] {
+        var items = displayedSessions.map(HomeFeedItem.native)
+            + matchingCommunityListings.map(HomeFeedItem.community)
+        switch viewModel.sortOrder {
+        case .date: items.sort { $0.startsAt < $1.startsAt }
+        case .price: items.sort { $0.priceVnd < $1.priceVnd }
+        case .spots: items.sort { $0.openSpots > $1.openSpots }
+        }
+        return items
+    }
+
     @ViewBuilder
     private var emptyState: some View {
         if !viewModel.searchText.isEmpty {
             EmptyStateCard(title: "No results", message: "No sessions match your search.", systemImage: "magnifyingglass")
-        } else if viewModel.filter.isActive && !viewModel.showPast {
-            NoMatchesView { viewModel.filter = SessionFilter() }
+        } else if hasAnyActiveFilter && !viewModel.showPast {
+            NoMatchesView {
+                viewModel.filter = SessionFilter()
+                Task { await communityViewModel.clearFilters(api: environment.apiClient) }
+            }
         } else if viewModel.showPast {
             EmptyStateCard(title: "No past sessions", message: "Finished sessions will show up here.", systemImage: "clock.arrow.circlepath")
         } else {
@@ -497,7 +622,7 @@ struct SessionCard: View {
 
                 HStack {
                     CapsuleLabel(String(format: NSLocalizedString("%lld courts", comment: "court count"), session.courtCount), systemImage: "rectangle.split.2x2")
-                    CapsuleLabel(session.skillLevel.label, systemImage: "figure.badminton")
+                    CapsuleLabel(session.skillLabel, systemImage: "figure.badminton")
                     CapsuleLabel(session.dateLabel, systemImage: "calendar")
                 }
 
@@ -558,49 +683,52 @@ private struct SessionCardShell<Content: View>: View {
                 .padding(VoiSpacing.lg)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(VoiColor.surface)
+        .background(VoiColor.surface, in: RoundedRectangle(cornerRadius: VoiRadius.card, style: .continuous))
         .clipShape(RoundedRectangle(cornerRadius: VoiRadius.card, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: VoiRadius.card, style: .continuous)
-                .stroke(VoiColor.line, lineWidth: 1)
-        )
-        .shadow(color: VoiColor.ink.opacity(0.06), radius: 8, x: 0, y: 2)
+        .shadow(color: .black.opacity(0.05), radius: 10, x: 0, y: 3)
         .contentShape(RoundedRectangle(cornerRadius: VoiRadius.card, style: .continuous))
     }
 }
 
-/// Loads a remote event photo, with an on-brand gradient placeholder while
-/// loading or when offline so a card always has something to show.
+/// Loads a remote event photo, or renders a clean native badminton cover when
+/// no photo has been uploaded.
 struct SessionCoverImage: View {
     let url: URL?
 
     var body: some View {
-        AsyncImage(url: url) { phase in
-            switch phase {
-            case .success(let image):
-                image
-                    .resizable()
-                    .scaledToFill()
-            case .empty:
-                placeholder.overlay(ProgressView().tint(.white))
-            case .failure:
-                placeholder
-            @unknown default:
-                placeholder
+        if let url {
+            AsyncImage(url: url) { phase in
+                switch phase {
+                case .success(let image):
+                    image
+                        .resizable()
+                        .scaledToFill()
+                case .empty:
+                    placeholder.overlay(ProgressView().tint(.white))
+                case .failure:
+                    placeholder
+                @unknown default:
+                    placeholder
+                }
             }
+        } else {
+            placeholder
         }
     }
 
     private var placeholder: some View {
         LinearGradient(
-            colors: [VoiColor.court, VoiColor.accent],
+            colors: [
+                VoiColor.court.opacity(0.92),
+                Color(uiColor: .systemIndigo).opacity(0.85),
+            ],
             startPoint: .topLeading,
             endPoint: .bottomTrailing
         )
         .overlay(
             Image(systemName: "figure.badminton")
-                .font(.system(size: 30, weight: .semibold))
-                .foregroundStyle(.white.opacity(0.85))
+                .font(.system(size: 44, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.9))
         )
     }
 }
@@ -622,7 +750,7 @@ private struct AvatarStack: View {
 
             if overflow > 0 {
                 Circle()
-                    .fill(VoiColor.background)
+                    .fill(VoiColor.fill)
                     .frame(width: 30, height: 30)
                     .overlay(
                         Text("+\(overflow)")
@@ -641,6 +769,7 @@ private struct AvatarStack: View {
 /// chips (tap to edit) with a button to clear them.
 private struct FilterSummaryBar: View {
     let filter: SessionFilter
+    var extraChips: [String] = []
     let onClear: () -> Void
 
     var body: some View {
@@ -666,23 +795,19 @@ private struct FilterSummaryBar: View {
         .padding(.horizontal, VoiSpacing.md)
         .padding(.vertical, VoiSpacing.sm)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(VoiColor.surface)
-        .clipShape(RoundedRectangle(cornerRadius: VoiRadius.card, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: VoiRadius.card, style: .continuous)
-                .stroke(VoiColor.line, lineWidth: 1)
-        )
+        .background(VoiColor.surface, in: RoundedRectangle(cornerRadius: VoiRadius.card, style: .continuous))
         .contentShape(RoundedRectangle(cornerRadius: VoiRadius.card, style: .continuous))
     }
 
     private var chipLabels: [String] {
         var labels = SkillLevel.allCases
             .filter { filter.skillLevels.contains($0) }
-            .map(\.label)
+            .map(\.localizedLabel)
         labels += filter.venues.sorted()
         if filter.availableOnly {
             labels.append("Available")
         }
+        labels += extraChips
         return labels
     }
 }
@@ -701,7 +826,7 @@ private struct NoMatchesView: View {
                 .foregroundStyle(VoiColor.muted)
             Button("Clear filters", action: onClear)
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(VoiColor.court)
+                .voiTintedButton(size: .regular)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .voiCard()
@@ -712,6 +837,8 @@ private struct NoMatchesView: View {
 /// so the list updates underneath as criteria are toggled.
 struct SessionFilterView: View {
     @ObservedObject var viewModel: HomeViewModel
+    @ObservedObject var communityViewModel: CommunityFeedViewModel
+    @EnvironmentObject private var environment: AppEnvironment
     @Environment(\.dismiss) private var dismiss
 
     private var filter: SessionFilter { viewModel.filter }
@@ -731,6 +858,17 @@ struct SessionFilterView: View {
                     Toggle("Saved only", isOn: $viewModel.savedOnly)
                         .tint(VoiColor.court)
                         .accessibilityIdentifier(A11y.Filter.saved)
+                }
+
+                if !communityViewModel.areas.isEmpty {
+                    Section("Area") {
+                        Picker("Area", selection: $communityViewModel.selectedAreaCode) {
+                            Text("All areas").tag("")
+                            ForEach(communityViewModel.areas) { area in
+                                Text(area.label).tag(area.code)
+                            }
+                        }
+                    }
                 }
 
                 Section("Skill level") {
@@ -760,12 +898,13 @@ struct SessionFilterView: View {
                     .pickerStyle(.menu)
                 }
 
-                if viewModel.filter.isActive || !viewModel.searchText.isEmpty || viewModel.savedOnly {
+                if viewModel.filter.isActive || communityViewModel.hasActiveFilters || !viewModel.searchText.isEmpty || viewModel.savedOnly {
                     Section {
                         Button("Clear filters", role: .destructive) {
                             viewModel.filter = SessionFilter()
                             viewModel.searchText = ""
                             viewModel.savedOnly = false
+                            Task { await communityViewModel.clearFilters(api: environment.apiClient) }
                         }
                         .accessibilityIdentifier(A11y.Filter.clear)
                     }
@@ -777,7 +916,10 @@ struct SessionFilterView: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") {
                         Task {
-                            await viewModel.reload()
+                            let singleSkill = viewModel.filter.skillLevels.count == 1 ? viewModel.filter.skillLevels.first : nil
+                            async let nativeReload: Void = viewModel.reload()
+                            async let communityReload: Void = communityViewModel.reload(api: environment.apiClient, skill: singleSkill)
+                            _ = await (nativeReload, communityReload)
                             dismiss()
                         }
                     }
@@ -785,7 +927,12 @@ struct SessionFilterView: View {
                 }
             }
             .onDisappear {
-                Task { await viewModel.reload() }
+                Task {
+                    let singleSkill = viewModel.filter.skillLevels.count == 1 ? viewModel.filter.skillLevels.first : nil
+                    async let nativeReload: Void = viewModel.reload()
+                    async let communityReload: Void = communityViewModel.reload(api: environment.apiClient, skill: singleSkill)
+                    _ = await (nativeReload, communityReload)
+                }
             }
         }
     }

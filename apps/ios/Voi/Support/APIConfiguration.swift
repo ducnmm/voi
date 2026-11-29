@@ -5,11 +5,12 @@ enum APIConfiguration {
         if let url = parse(ProcessInfo.processInfo.environment["VOI_API_BASE_URL"]) {
             return url
         }
-        #if !targetEnvironment(simulator)
+        if UITestLaunch.isEnabled {
+            return URL(string: "http://localhost:43187/v1")!
+        }
         if let url = parse(Bundle.main.object(forInfoDictionaryKey: "VOIApiBaseURL") as? String) {
             return url
         }
-        #endif
         return URL(string: "http://localhost:43187/v1")!
     }
 

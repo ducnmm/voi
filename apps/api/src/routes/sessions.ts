@@ -85,7 +85,9 @@ export async function sessionRoutes(app: FastifyInstance): Promise<void> {
       ...(query.scope === "upcoming"
         ? { status: "SCHEDULED", endsAt: { gte: now } }
         : { endsAt: { lt: now }, status: { not: "DRAFT" } }),
-      ...(query.skill ? { skillLevel: query.skill } : {}),
+      ...(query.skill && query.skill !== "OPEN"
+        ? { skillLevels: { hasSome: [query.skill, "OPEN"] } }
+        : {}),
       ...(query.venueId?{venueId:query.venueId}:{}),
       ...(query.venue
         ? { venueName: { contains: query.venue, mode: "insensitive" } }
@@ -218,7 +220,7 @@ export async function sessionRoutes(app: FastifyInstance): Promise<void> {
           feeTotalVnd: body.feeTotalVnd,
           shuttlecockCostVnd: body.shuttlecockCostVnd,
           currency: env.DEFAULT_CURRENCY,
-          skillLevel: body.skillLevel,
+          skillLevels: body.skillLevels,
           visibility: body.visibility,
           costTrackingEnabled: body.costTrackingEnabled,
           feePerPlayerVnd: body.feePerPlayerVnd,
@@ -376,7 +378,7 @@ export async function sessionRoutes(app: FastifyInstance): Promise<void> {
             maxPlayers: nextMaxPlayers,
             feeTotalVnd: body.feeTotalVnd,
             shuttlecockCostVnd: body.shuttlecockCostVnd,
-            skillLevel: body.skillLevel,
+            skillLevels: body.skillLevels,
             visibility: body.visibility,
             costTrackingEnabled: body.costTrackingEnabled,
             feePerPlayerVnd: body.feePerPlayerVnd,

@@ -11,6 +11,7 @@ const { values: args, positionals } = parseArgs({
   allowPositionals: true,
   options: Object.fromEntries([
     "actor", "id", "client", "source", "name", "code", "label", "file", "out", "days", "reason", "status",
+    "address", "district", "area", "lat", "lng",
   ].map((name) => [name, { type: "string" }])),
 });
 const command = positionals[0] ?? "help";
@@ -40,6 +41,8 @@ const help = `Community administration (run from apps/api, after build)
   report:resolve --id REPORT_ID --reason REASON --actor NAME
   listing:suppress --id LISTING_ID --reason REASON --actor NAME
   listing:restore  --id LISTING_ID --reason REASON --actor NAME
+  venues:pending   (list UNVERIFIED draft venues created by Strategy B fallback)
+  venue:verify     --id VENUE_ID [--name NAME] [--address ADDR] [--district DIST] [--area CODE] [--lat LAT --lng LNG] --actor NAME
   retention      --actor NAME
 
 source.json: {"id":"pilot-source","externalGroupId":"12345","name":"Group name",
@@ -171,13 +174,48 @@ try {
     const id = required("id"), reason = required("reason");
     await prisma.$transaction(async (tx) => {
       await tx.communityListing.update({ where: { id }, data: {
-        publicationStatus: command === "listing:suppress" ? "SUPPRESSED" : "NEEDS_REVIEW",
-        suppressionReason: command === "listing:suppress" ? reason : null,
-        ...(command === "listing:restore" ? { sourceStatus: "UNKNOWN", anonymizedAt: null } : {}),
+        publicationStatus: command === "listing:suppress" ? "SUPPRESSED" : "PUBLISHED",
+        ...(command === "listing:restore" ? { sourceStatus: "RECRUITING" } : {}),
       } });
       await audit(tx, command, "listing", id, { reason });
     });
-    info({ id, action: command, ...(command === "listing:restore" ? { next: "Muse must submit a newer complete observation before publication" } : {}) });
+    info({ id, action: command });
+  } else if (command === "venues:pending") {
+    info(await prisma.venue.findMany({
+      where: { status: "UNVERIFIED" },
+      include: { _count: { select: { listings: true } } },
+      orderBy: { createdAt: "desc" },
+      take: 100,
+    }));
+  } else if (command === "venue:verify") {
+    const id = required("id");
+    const lat = args.lat !== undefined ? Number(args.lat) : undefined;
+    const lng = args.lng !== undefined ? Number(args.lng) : undefined;
+    if ((lat !== undefined) !== (lng !== undefined) || (lat !== undefined && (!Number.isFinite(lat) || !Number.isFinite(lng)))) {
+      throw new Error("Provide both valid --lat and --lng");
+    }
+    const now = new Date();
+    info(await prisma.$transaction(async (tx) => {
+      const venue = await tx.venue.update({
+        where: { id },
+        data: {
+          status: "VERIFIED",
+          verifiedAt: now,
+          ...(args.name ? { name: args.name.trim() } : {}),
+          ...(args.address ? { address: args.address.trim() } : {}),
+          ...(args.district ? { district: args.district.trim() } : {}),
+          ...(args.area ? { areaCode: args.area.trim() } : {}),
+          ...(lat !== undefined && lng !== undefined ? {
+            latitude: lat,
+            longitude: lng,
+            locationSource: "MANUAL",
+            locationVerifiedAt: now,
+          } : {}),
+        },
+      });
+      await audit(tx, command, "venue", id, { district: venue.district, areaCode: venue.areaCode });
+      return venue;
+    }));
   } else if (command === "retention") {
     const { runCommunityRetention } = await import("../dist/services/community-retention.js");
     info(await runCommunityRetention(new Date(), actor()));

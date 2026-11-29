@@ -31,12 +31,7 @@ struct InviteShareView: View {
                     .scaledToFit()
                     .frame(width: 220, height: 220)
                     .padding(VoiSpacing.lg)
-                    .background(VoiColor.surface)
-                    .clipShape(RoundedRectangle(cornerRadius: VoiRadius.prominent, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: VoiRadius.prominent, style: .continuous)
-                            .stroke(VoiColor.line, lineWidth: 1)
-                    )
+                    .background(Color.white, in: RoundedRectangle(cornerRadius: VoiRadius.prominent, style: .continuous))
                     .accessibilityLabel("QR code")
                     .accessibilityIdentifier(A11y.Share.qr)
 
@@ -55,15 +50,16 @@ struct InviteShareView: View {
                         Label(copied ? "Copied" : "Copy link", systemImage: copied ? "checkmark" : "link")
                             .frame(maxWidth: .infinity)
                     }
+                    .voiTintedButton()
                     .accessibilityIdentifier(A11y.Share.copy)
 
                     ShareLink(item: url) {
                         Label("Share", systemImage: "square.and.arrow.up")
                             .frame(maxWidth: .infinity)
                     }
+                    .voiProminentButton()
                     .accessibilityIdentifier(A11y.Share.send)
                 }
-                .buttonStyle(.bordered)
 
                 Spacer()
             }

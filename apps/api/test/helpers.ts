@@ -12,19 +12,15 @@ export async function buildTestApp(): Promise<FastifyInstance> {
 }
 
 const TABLES = [
-  "community_skill_requirements",
   "venue_aliases",
   "venue_external_refs",
-  "venues",
-  "skill_aliases",
-  "skill_ranks",
-  "skill_scales",
   "community_listing_reports",
   "community_ingest_operations",
   "community_listings",
   "community_audit_logs",
-  "community_areas",
   "community_sources",
+  "venues",
+  "community_areas",
   "integration_credentials",
   "integration_clients",
   "reviews",

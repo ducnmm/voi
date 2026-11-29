@@ -3,7 +3,6 @@ import {
   expect,
   type APIRequestContext,
   type Browser,
-  type BrowserContext,
   type Page,
 } from "@playwright/test";
 let api: APIRequestContext;
@@ -262,7 +261,7 @@ for (const { width, height } of [
       } else {
         await expect(page.locator(".sidebar")).toBeVisible();
         await expect(
-          page.locator('.sidebar a[href="/settings"]'),
+          page.locator('.sidebar nav a[href="/profile"]'),
         ).toHaveAttribute("aria-current", "page");
         await expect(page.locator(".topbar")).toBeHidden();
         await expect(page.getByRole("heading", { name: "Cài đặt", exact: true })).toBeVisible();
@@ -377,7 +376,7 @@ test("logged-out mobile sign-in still scrolls to its form", async ({
   });
   const page = await context.newPage();
   try {
-    await page.goto("/");
+    await page.goto("/login");
     const button = page.getByRole("button", { name: "Tiếp tục", exact: true });
     await expect(button).toBeVisible();
     expect(

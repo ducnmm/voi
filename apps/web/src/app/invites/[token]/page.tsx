@@ -8,7 +8,8 @@ import { useAuth } from "@/lib/auth";
 import { request } from "@/lib/api-client";
 import type { InviteDetail } from "@/lib/api-types";
 import { Cover, Title } from "@/components/primitives";
-import { ErrorNote, Spinner } from "@/components/ui";
+import { Loading } from "@/components/loading";
+import { ErrorNote } from "@/components/ui";
 import { formatSessionTime } from "@/lib/format";
 export default function InvitePage() {
   return (
@@ -27,7 +28,7 @@ function Invite() {
     invite: InviteDetail;
   }>(`/invites/${encodeURIComponent(inviteToken)}`);
   const [busy, setBusy] = useState(false);
-  if (loading) return <Spinner />;
+  if (loading) return <Loading />;
   if (error) return <ErrorNote message={error} />;
   if (!data) return null;
   const { invite } = data;
@@ -90,11 +91,13 @@ function Invite() {
               }
             }}
           >
-            {busy
-              ? t("Đang nhận lời mời…")
-              : invite.session
-                ? t("Nhận lời mời & xem kèo")
-                : t("Tham gia nhóm")}
+            {busy ? (
+              <Loading variant="inline" label={t("Đang nhận lời mời…")} />
+            ) : invite.session ? (
+              t("Nhận lời mời & xem kèo")
+            ) : (
+              t("Tham gia nhóm")
+            )}
           </button>
           {invite.session && (
             <p className="muted" style={{ fontSize: "var(--type-footnote)", lineHeight: "var(--leading-body)" }}>

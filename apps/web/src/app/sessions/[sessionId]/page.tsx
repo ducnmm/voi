@@ -1,14 +1,14 @@
 "use client";
 
 import { useParams } from "next/navigation";
-import { SignInGate } from "@/components/sign-in-gate";
+import { RequireAuth } from "@/components/require-auth";
 import { SessionView } from "@/components/session-view";
 
 export default function SessionPage() {
   return (
-    <SignInGate>
+    <RequireAuth>
       <SessionRoute />
-    </SignInGate>
+    </RequireAuth>
   );
 }
 

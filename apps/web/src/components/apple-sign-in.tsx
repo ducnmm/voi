@@ -3,6 +3,7 @@ import { useI18n } from "@/lib/i18n";
 import Script from "next/script";
 import { useState } from "react";
 import { useAuth } from "@/lib/auth";
+import { Loading } from "./loading";
 import { ErrorNote } from "./ui";
 declare global {
   interface Window {
@@ -36,13 +37,11 @@ export function AppleSignIn() {
   if (!clientId || !redirectURI) return null;
   return (
     <>
-      {clientId && redirectURI && (
-        <Script
-          src="https://appleid.cdn-apple.com/appleauth/static/jsapi/appleid/1/en_US/appleid.auth.js"
-          onReady={() => setReady(true)}
-          onError={() => setError(t("Không tải được đăng nhập Apple."))}
-        />
-      )}
+      <Script
+        src="https://appleid.cdn-apple.com/appleauth/static/jsapi/appleid/1/en_US/appleid.auth.js"
+        onReady={() => setReady(true)}
+        onError={() => setError(t("Không tải được đăng nhập Apple."))}
+      />
       <button
         className="btn apple-login"
         disabled={!ready || busy}
@@ -99,13 +98,12 @@ export function AppleSignIn() {
         >
           <path d="M17.1 12.5c0-2.1 1.7-3.1 1.8-3.2-1-1.4-2.5-1.6-3-1.6-1.3-.1-2.5.8-3.2.8-.6 0-1.6-.8-2.7-.8-1.4 0-2.7.8-3.5 2-1.5 2.5-.4 6.3 1.1 8.4.7 1 1.5 2.1 2.6 2.1 1.1 0 1.4-.7 2.8-.7 1.3 0 1.7.7 2.9.7 1.2 0 1.9-1 2.5-2 .8-1.1 1.1-2.2 1.1-2.3-.1 0-2.4-.9-2.4-3.4ZM15 6.3c.5-.7.9-1.6.8-2.5-.8 0-1.8.6-2.4 1.3-.5.6-1 1.5-.9 2.4.9.1 1.9-.5 2.5-1.2Z" />
         </svg>
-        {busy ? t("Đang đăng nhập…") : t("Tiếp tục với Apple")}
+        {busy ? (
+          <Loading variant="inline" label={t("Đang đăng nhập…")} />
+        ) : (
+          t("Tiếp tục với Apple")
+        )}
       </button>
-      {!clientId && (
-        <p className="auth-provider-note">
-          {t("Apple chưa sẵn sàng trên web.")}
-        </p>
-      )}
       {error && <ErrorNote message={error} />}
     </>
   );

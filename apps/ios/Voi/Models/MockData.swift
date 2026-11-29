@@ -17,21 +17,21 @@ enum Mock {
 
     // MARK: - Users
 
-    static let an   = Player(id: "u-an",   displayName: "An",   skillLevel: .intermediate)
-    static let binh = Player(id: "u-binh", displayName: "Binh", skillLevel: .intermediate)
-    static let chi  = Player(id: "u-chi",  displayName: "Chi",  skillLevel: .advanced)
-    static let duy  = Player(id: "u-duy",  displayName: "Duy",  skillLevel: .intermediate)
-    static let hai  = Player(id: "u-hai",  displayName: "Hai",  skillLevel: .intermediate)
-    static let linh = Player(id: "u-linh", displayName: "Linh", skillLevel: .intermediate)
-    static let minh = Player(id: "u-minh", displayName: "Minh", skillLevel: .advanced)
-    static let tu   = Player(id: "u-tu",   displayName: "Tu",   skillLevel: .intermediate)
-    static let quan = Player(id: "u-quan", displayName: "Quan", skillLevel: .intermediate)
-    static let vy   = Player(id: "u-vy",   displayName: "Vy",   skillLevel: .beginner)
-    static let khoa = Player(id: "u-khoa", displayName: "Khoa", skillLevel: .beginner)
-    static let nga  = Player(id: "u-nga",  displayName: "Nga",  skillLevel: .intermediate)
+    static let an   = Player(id: "u-an",   displayName: "An",   skillLevel: .tb)
+    static let binh = Player(id: "u-binh", displayName: "Binh", skillLevel: .tbMinus)
+    static let chi  = Player(id: "u-chi",  displayName: "Chi",  skillLevel: .kha)
+    static let duy  = Player(id: "u-duy",  displayName: "Duy",  skillLevel: .tb)
+    static let hai  = Player(id: "u-hai",  displayName: "Hai",  skillLevel: .tby)
+    static let linh = Player(id: "u-linh", displayName: "Linh", skillLevel: .tbPlus)
+    static let minh = Player(id: "u-minh", displayName: "Minh", skillLevel: .tbk)
+    static let tu   = Player(id: "u-tu",   displayName: "Tu",   skillLevel: .tb)
+    static let quan = Player(id: "u-quan", displayName: "Quan", skillLevel: .tbMinus)
+    static let vy   = Player(id: "u-vy",   displayName: "Vy",   skillLevel: .yeu)
+    static let khoa = Player(id: "u-khoa", displayName: "Khoa", skillLevel: .newbie)
+    static let nga  = Player(id: "u-nga",  displayName: "Nga",  skillLevel: .tb)
 
     /// The locally signed-in user.
-    static let you = Player(id: "u-you", displayName: "You", skillLevel: .intermediate)
+    static let you = Player(id: "u-you", displayName: "You", skillLevel: .tb)
 
     static let users: [Player] = [an, binh, chi, duy, hai, linh, minh, tu, quan, vy, khoa, nga]
 
@@ -86,7 +86,7 @@ enum Mock {
             venueName: "Ky Hoa Badminton",
             courtCount: 2,
             maxPlayers: 8,
-            skillLevel: .intermediate,
+            skillLevels: [.tby, .tbMinus, .tb],
             feeTotalVnd: nil,
             shuttlecockCostVnd: nil,
             fixedPricePerPlayerVnd: 80_000,
@@ -113,7 +113,7 @@ enum Mock {
             venueName: "Phu Tho Sports Center",
             courtCount: 3,
             maxPlayers: 12,
-            skillLevel: .open,
+            skillLevels: [.open],
             feeTotalVnd: nil,
             shuttlecockCostVnd: nil,
             fixedPricePerPlayerVnd: 50_000,
@@ -142,7 +142,7 @@ enum Mock {
             venueName: "Hoa Lu Badminton",
             courtCount: 1,
             maxPlayers: 8,
-            skillLevel: .beginner,
+            skillLevels: [.newbie, .yeu],
             feeTotalVnd: 120_000,
             shuttlecockCostVnd: 30_000,
             courts: [
@@ -167,7 +167,7 @@ enum Mock {
             venueName: "Ky Hoa Badminton",
             courtCount: 1,
             maxPlayers: 8,
-            skillLevel: .intermediate,
+            skillLevels: [.tb, .tbPlus],
             feeTotalVnd: nil,
             shuttlecockCostVnd: nil,
             fixedPricePerPlayerVnd: 60_000,

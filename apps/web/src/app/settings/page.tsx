@@ -10,7 +10,8 @@ import type { NotificationPreference } from "@/lib/api-types";
 import { RequireAuth } from "@/components/require-auth";
 import { Title } from "@/components/primitives";
 import { Icon, type IconName } from "@/components/icon";
-import { ErrorNote, Spinner } from "@/components/ui";
+import { Loading } from "@/components/loading";
+import { ErrorNote } from "@/components/ui";
 export default function SettingsPage() {
   return (
     <RequireAuth>
@@ -133,7 +134,7 @@ function Settings() {
               </button>
             </div>
           ) : prefs.loading ? (
-            <Spinner />
+            <Loading variant="compact" />
           ) : (
             prefs.data && (
               <>

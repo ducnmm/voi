@@ -3,6 +3,7 @@ import { useI18n } from "@/lib/i18n";
 import { useEffect, useRef, useState } from "react";
 import type { SessionCard } from "@/lib/api-types";
 import type { Map as LeafletMap } from "leaflet";
+import { Loading } from "./loading";
 import { ErrorNote } from "./ui";
 import { sessionMapCoordinate } from "@/lib/normalization";
 export function SessionMap({
@@ -22,6 +23,7 @@ export function SessionMap({
 
   const ref = useRef<HTMLDivElement>(null);
   const instance = useRef<LeafletMap | null>(null);
+  const [ready, setReady] = useState(false);
   const [error, setError] = useState("");
   const selectRef = useRef(onSelect);
   selectRef.current = onSelect;
@@ -29,6 +31,7 @@ export function SessionMap({
   pickRef.current = pick;
   useEffect(() => {
     if (!ref.current) return;
+    setReady(false);
     setError("");
     let disposed = false;
     let observer: ResizeObserver | undefined;
@@ -114,6 +117,7 @@ export function SessionMap({
           );
         observer = new ResizeObserver(() => map.invalidateSize());
         observer.observe(ref.current);
+        setReady(true);
       })
       .catch(() => {
         if (!disposed) setError(t("Không tải được bản đồ."));
@@ -133,6 +137,9 @@ export function SessionMap({
         role="region"
         aria-label={t("Bản đồ các kèo cầu lông")}
       />
+      {!ready && !error && (
+        <Loading variant="compact" className="map-loading" />
+      )}
       {error && (
         <div className="map-error">
           <ErrorNote message={error} />

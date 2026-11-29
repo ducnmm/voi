@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Voi HTTP handoff client. No dependencies; never prints integration credentials."""
+"""Voi HTTP handoff client (schemaVersion 3). No dependencies; never prints credentials."""
 import argparse
 import datetime as dt
 import email.utils
@@ -13,6 +13,18 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+
+VALID_SKILL_LEVELS = {
+    "OPEN",
+    "NEWBIE",
+    "YEU",
+    "TBY",
+    "TB_MINUS",
+    "TB",
+    "TB_PLUS",
+    "TBK",
+    "KHA",
+}
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -28,16 +40,24 @@ def load_json(path):
 def origin_url(value):
     parsed = urllib.parse.urlsplit(value)
     local = parsed.scheme == "http" and parsed.hostname in {"localhost", "127.0.0.1", "::1"}
-    if (parsed.scheme != "https" and not local) or not parsed.hostname or parsed.username or parsed.password or parsed.path not in {"", "/"} or parsed.query or parsed.fragment:
+    if (
+        (parsed.scheme != "https" and not local)
+        or not parsed.hostname
+        or parsed.username
+        or parsed.password
+        or parsed.path not in {"", "/"}
+        or parsed.query
+        or parsed.fragment
+    ):
         raise ValueError("apiOrigin must be an HTTPS origin (HTTP localhost allowed for development)")
     return value.rstrip("/")
 
 
 def check_payload(payload, config):
-    """Preflight identity/scope checks; backend remains the full schema authority."""
+    """Preflight identity/scope checks for Voi schemaVersion 3."""
     version = payload.get("schemaVersion")
-    if set(payload) - {"schemaVersion", "runId", "dryRun", "items"} or type(version) is not int or version not in {1, 2}:
-        raise ValueError("Use a Voi schemaVersion=1 or schemaVersion=2 batch envelope")
+    if set(payload) - {"schemaVersion", "runId", "dryRun", "items"} or type(version) is not int or version != 3:
+        raise ValueError("Use a Voi schemaVersion=3 batch envelope")
     if not isinstance(payload.get("runId"), str) or not 1 <= len(payload["runId"]) <= 128:
         raise ValueError("runId is required (1..128 characters)")
     items = payload.get("items")
@@ -62,31 +82,37 @@ def check_payload(payload, config):
         expected_path = f"/groups/{source['externalGroupId']}/posts/{post}/"
         url = urllib.parse.urlsplit(item.get("sourceUrl", ""))
         alternate = expected_path.replace("/posts/", "/permalink/")
-        if url.scheme != "https" or url.hostname not in {"facebook.com", "www.facebook.com", "m.facebook.com", "mbasic.facebook.com"} or url.username or url.password or url.port or url.path.rstrip("/") not in {expected_path.rstrip("/"), alternate.rstrip("/")}:
+        if (
+            url.scheme != "https"
+            or url.hostname not in {"facebook.com", "www.facebook.com", "m.facebook.com", "mbasic.facebook.com"}
+            or url.username
+            or url.password
+            or url.port
+            or url.path.rstrip("/") not in {expected_path.rstrip("/"), alternate.rstrip("/")}
+        ):
             raise ValueError(f"Item {index}: sourceUrl must use configured numeric group ID and matching post ID")
         action = item.get("action")
         if action not in {"UPSERT", "SOURCE_DELETED"}:
             raise ValueError(f"Item {index}: invalid action")
         if action == "UPSERT":
-            listing = item.get("listing", {})
+            listing = item.get("listing")
             if not isinstance(listing, dict):
                 raise ValueError(f"Item {index}: listing object required")
-            normalization_fields = {"venueId", "venueMapsUrl", "skillProposal"}
-            if version == 1 and (normalization_fields.intersection(listing) or "skill" in item.get("evidence", {})):
-                raise ValueError(f"Item {index}: normalization proposals require schemaVersion=2")
-            if version == 2:
-                skill_text = listing.get("skillText")
-                skill_quote = item.get("evidence", {}).get("skill")
-                if skill_text is not None and (not isinstance(skill_quote, str) or not skill_quote.strip()):
-                    raise ValueError(f"Item {index}: v2 skillText requires a nonempty evidence.skill source quote")
-                if listing.get("venueId") is not None and (not isinstance(listing["venueId"], str) or not listing["venueId"].strip()):
-                    raise ValueError(f"Item {index}: venueId must be an existing Voi venue ID or null")
-                if listing.get("skillProposal") is not None and not isinstance(listing["skillProposal"], dict):
-                    raise ValueError(f"Item {index}: skillProposal must be an object or null")
-            if listing.get("areaCode") is not None and listing["areaCode"] not in areas:
-                raise ValueError(f"Item {index}: areaCode not configured")
-            if listing.get("scheduleKind", "SINGLE") not in {"SINGLE", "MULTIPLE", "RECURRING", "UNCLEAR"}:
-                raise ValueError(f"Item {index}: invalid scheduleKind")
+            if not isinstance(listing.get("startsAt"), str) or not listing["startsAt"].strip():
+                raise ValueError(f"Item {index}: startsAt is required (skip undated posts)")
+            venue_id = listing.get("venueId")
+            venue_obj = listing.get("venue")
+            if not venue_id and not isinstance(venue_obj, dict):
+                raise ValueError(f"Item {index}: either venueId or venue proposal object is required")
+            if venue_obj is not None:
+                if not isinstance(venue_obj, dict) or not isinstance(venue_obj.get("name"), str) or not venue_obj["name"].strip():
+                    raise ValueError(f"Item {index}: venue.name is required when proposing a new venue")
+                area_code = venue_obj.get("areaCode")
+                if area_code is not None and areas and area_code not in areas:
+                    raise ValueError(f"Item {index}: venue.areaCode not configured")
+            skill_levels = listing.get("skillLevels")
+            if not isinstance(skill_levels, list) or not skill_levels or not all(s in VALID_SKILL_LEVELS for s in skill_levels):
+                raise ValueError(f"Item {index}: skillLevels must be a non-empty list of valid VN skill codes")
     if len(json.dumps(payload, ensure_ascii=False).encode()) > 1024 * 1024:
         raise ValueError("Payload exceeds API's 1 MiB limit")
 
@@ -108,17 +134,27 @@ def retry_delay(attempt, retry_after):
 
 
 def request_json(origin, token, method, path, payload=None):
-    # Serialize exactly once: every automatic retry uses the same request body.
     data = None if payload is None else json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode()
     opener = urllib.request.build_opener(NoRedirect)
     for attempt in range(6):
         retry_after = None
         transient = False
-        req = urllib.request.Request(origin + path, data=data, method=method, headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json", "Accept": "application/json"})
+        req = urllib.request.Request(
+            origin + path,
+            data=data,
+            method=method,
+            headers={
+                "Authorization": f"Bearer {token}",
+                "Content-Type": "application/json",
+                "Accept": "application/json",
+            },
+        )
         try:
             with opener.open(req, timeout=35) as response:
                 body = json.load(response)
-            transient = isinstance(body, dict) and any(item.get("outcome") == "retryable_error" for item in body.get("results", []))
+            transient = isinstance(body, dict) and any(
+                item.get("outcome") == "retryable_error" for item in body.get("results", [])
+            )
             if not transient or attempt == 5:
                 return body
         except urllib.error.HTTPError as error:
@@ -138,7 +174,11 @@ def request_json(origin, token, method, path, payload=None):
 
 
 def read_token(args):
-    token = Path(args.key_file).read_text(encoding="utf-8").strip() if args.key_file else os.environ.get("VOI_INTEGRATION_KEY", "").strip()
+    token = (
+        Path(args.key_file).read_text(encoding="utf-8").strip()
+        if args.key_file
+        else os.environ.get("VOI_INTEGRATION_KEY", "").strip()
+    )
     if not re.fullmatch(r"voi_int\.[\w-]+\.[\w-]+", token):
         raise ValueError("A valid --key-file or VOI_INTEGRATION_KEY is required")
     return token
@@ -191,14 +231,25 @@ def main():
     response = request_json(origin, token, "POST", base + "/batch", payload)
     if not isinstance(response, dict) or not isinstance(response.get("results"), list):
         raise ValueError("Unexpected API response shape; no response body printed")
-    safe_keys = {"index", "operationId", "outcome", "replayed", "listingId", "publicationStatus", "effectiveStatus", "publicUrl", "warnings", "errors"}
+    safe_keys = {
+        "index",
+        "operationId",
+        "outcome",
+        "replayed",
+        "listingId",
+        "venueId",
+        "publicationStatus",
+        "effectiveStatus",
+        "publicUrl",
+        "warnings",
+        "errors",
+    }
     results = [{key: value for key, value in item.items() if key in safe_keys} for item in response["results"]]
     print_result({"runId": response.get("runId"), "dryRun": response.get("dryRun"), "results": results})
     verification_errors = False
     if args.apply:
         for listing_id in dict.fromkeys(item.get("listingId") for item in results if item.get("listingId")):
             try:
-                # Integration detail supports NEEDS_REVIEW; public404 would be expected there.
                 detail = request_json(origin, token, "GET", base + "/" + urllib.parse.quote(listing_id, safe=""))
                 print_result({"verified": detail.get("listing", {})})
             except ValueError as error:
@@ -211,6 +262,5 @@ if __name__ == "__main__":
     try:
         sys.exit(main())
     except (ValueError, KeyError, TypeError, OSError, json.JSONDecodeError) as error:
-        # Never include Request repr, headers, bearer token or raw upstream response.
         print(f"Voi client: {error}", file=sys.stderr)
         sys.exit(1)

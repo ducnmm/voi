@@ -15,7 +15,7 @@ async function main() {
     create: {
       email: "host@example.com",
       displayName: "Host",
-      defaultSkillLevel: "INTERMEDIATE"
+      defaultSkillLevel: "TB"
     }
   });
 
@@ -25,7 +25,7 @@ async function main() {
       name: "Tuesday Night Badminton",
       description: "Weekly intermediate doubles session.",
       defaultVenueName: "Ky Hoa Badminton",
-      defaultSkillLevel: "INTERMEDIATE",
+      defaultSkillLevel: "TB",
       createdByUserId: host.id,
       members: {
         create: {
@@ -45,7 +45,7 @@ async function main() {
           create: {
             email: `${displayName.toLowerCase()}@example.com`,
             displayName,
-            defaultSkillLevel: index % 3 === 0 ? "ADVANCED" : "INTERMEDIATE"
+            defaultSkillLevel: index % 3 === 0 ? "KHA" : "TB"
           }
         })
     )
@@ -71,7 +71,7 @@ async function main() {
       maxPlayers: 12,
       feeTotalVnd: 240000,
       shuttlecockCostVnd: 60000,
-      skillLevel: "INTERMEDIATE",
+      skillLevels: ["TBY", "TB_MINUS", "TB"],
       costTrackingEnabled: true,
       courts: {
         create: [
@@ -134,7 +134,7 @@ async function main() {
     create: {
       email: "vy@example.com",
       displayName: "Vy",
-      defaultSkillLevel: "BEGINNER"
+      defaultSkillLevel: "YEU"
     }
   });
   await prisma.groupMember.upsert({
@@ -162,7 +162,7 @@ async function main() {
       maxPlayers: 4,
       feeTotalVnd: 120000,
       shuttlecockCostVnd: 30000,
-      skillLevel: "INTERMEDIATE",
+      skillLevels: ["TB", "TB_PLUS"],
       costTrackingEnabled: true,
       courts: {
         create: [{ label: "Court 1", sortOrder: 1 }]
@@ -187,7 +187,7 @@ async function main() {
       venueName: "Ky Hoa Badminton",
       courtCount: 1,
       maxPlayers: 8,
-      skillLevel: "INTERMEDIATE",
+      skillLevels: ["TB", "TBK"],
       visibility: "GROUP_ONLY",
       courts: {
         create: [{ label: "Court 1", sortOrder: 1 }]

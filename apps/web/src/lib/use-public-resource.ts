@@ -2,15 +2,19 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, publicRequest } from "./api-client";
 
-export function usePublicResource<T>(path: string) {
+export function usePublicResource<T>(path: string | null) {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(Boolean(path));
   const [revision, setRevision] = useState(0);
   const generation = useRef(0);
   const reload = useCallback(() => setRevision((value) => value + 1), []);
   useEffect(() => {
     const current = ++generation.current;
+    if (!path) {
+      setLoading(false);
+      return;
+    }
     const controller = new AbortController();
     setData(null);
     setError(null);

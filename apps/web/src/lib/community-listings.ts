@@ -1,16 +1,18 @@
-import type { CommunityListingDTO } from "@voi/shared";
+import {
+  formatSkillLevels,
+  SKILL_LEVEL_LABELS,
+  type CommunityListingDTO,
+  type SkillLevel,
+} from "@voi/shared";
 
 type Translate = (text: string, values?: unknown[]) => string;
 
-export const communitySkillLabels: Record<CommunityListingDTO["skillLevel"], string> = {
-  OPEN: "Mọi trình độ",
-  BEGINNER: "Mới bắt đầu",
-  INTERMEDIATE: "Trung bình",
-  ADVANCED: "Nâng cao",
-  UNKNOWN: "Chưa rõ trình độ",
-};
+export const communitySkillLabels: Record<SkillLevel, string> = SKILL_LEVEL_LABELS;
 
-export const communityStatusLabels: Record<CommunityListingDTO["effectiveStatus"], string> = {
+export const communityStatusLabels: Record<
+  CommunityListingDTO["effectiveStatus"],
+  string
+> = {
   OPEN: "Liên hệ xác nhận",
   FULL: "Đã đủ người",
   CANCELLED: "Đã hủy",
@@ -18,21 +20,29 @@ export const communityStatusLabels: Record<CommunityListingDTO["effectiveStatus"
   UNAVAILABLE: "Không còn hiển thị",
 };
 
-/** Only source-owned contact destinations are rendered as actionable links. */
-export function communityContactHref(contact: CommunityListingDTO["contacts"][number]): string | null {
-  if (contact.type === "PHONE") {
-    const phone = contact.value.replace(/[\s().-]/g, "");
-    return /^\+?\d{8,15}$/.test(phone) ? `tel:${phone}` : null;
-  }
-  if (contact.type === "ZALO" && /^\+?\d{8,15}$/.test(contact.value))
-    return `https://zalo.me/${contact.value.replace(/^\+/, "")}`;
-  return communitySourceHref(contact.value, contact.type === "ZALO" ? ["zalo.me", "www.zalo.me"] : undefined);
+export function phoneTelHref(hostPhone: string | null | undefined): string | null {
+  if (!hostPhone) return null;
+  const clean = hostPhone.replace(/[\s().-]/g, "");
+  return /^\+?\d{8,15}$/.test(clean) ? `tel:${clean}` : null;
 }
 
-export function communitySourceHref(value: string, hosts = ["facebook.com", "www.facebook.com", "m.facebook.com", "mbasic.facebook.com"]): string | null {
+export function phoneZaloHref(hostPhone: string | null | undefined): string | null {
+  if (!hostPhone) return null;
+  const clean = hostPhone.replace(/[\s().-]/g, "").replace(/^\+/, "");
+  return /^\d{8,15}$/.test(clean) ? `https://zalo.me/${clean}` : null;
+}
+
+export function communitySourceHref(
+  value: string,
+  hosts = ["facebook.com", "www.facebook.com", "m.facebook.com", "mbasic.facebook.com"]
+): string | null {
   try {
     const url = new URL(value);
-    return url.protocol === "https:" && !url.username && !url.password && !url.port && hosts.includes(url.hostname)
+    return url.protocol === "https:" &&
+      !url.username &&
+      !url.password &&
+      !url.port &&
+      hosts.includes(url.hostname)
       ? url.href
       : null;
   } catch {
@@ -40,30 +50,59 @@ export function communitySourceHref(value: string, hosts = ["facebook.com", "www
   }
 }
 
-export function communityFee(listing: Pick<CommunityListingDTO, "feeVnd" | "feeBasis" | "feeText">, locale: string, t: Translate): string {
-  if (listing.feeVnd === null) return listing.feeText || t("Chưa rõ phí");
-  const amount = new Intl.NumberFormat(locale, { style: "currency", currency: "VND", maximumFractionDigits: 0 }).format(listing.feeVnd);
-  const templates = { PER_PERSON: "{0}/người", PER_HOUR: "{0}/giờ", TOTAL: "{0} tổng phí" };
-  if (listing.feeBasis in templates)
-    return t(templates[listing.feeBasis as keyof typeof templates], [amount]);
-  return listing.feeText || t("{0} · Chưa rõ cách tính", [amount]);
+export function communitySkillSummary(skillLevels: readonly SkillLevel[]): string {
+  return formatSkillLevels(skillLevels);
 }
 
-export function communityDate(value: string, timeZone: string, locale: string, withTime = false): string {
+export function communityFee(
+  listing: Pick<CommunityListingDTO, "feeVnd">,
+  locale: string,
+  t: Translate
+): string {
+  if (listing.feeVnd === null) return t("Thương lượng");
+  if (listing.feeVnd === 0) return t("Miễn phí");
+  return new Intl.NumberFormat(locale, {
+    style: "currency",
+    currency: "VND",
+    maximumFractionDigits: 0,
+  }).format(listing.feeVnd);
+}
+
+export function communityDate(
+  value: string,
+  timeZone: string,
+  locale: string,
+  withTime = false
+): string {
   return new Intl.DateTimeFormat(locale, {
     timeZone,
     day: "numeric",
     month: "short",
     year: "numeric",
-    ...(withTime ? { hour: "2-digit", minute: "2-digit", hourCycle: "h23" as const } : { weekday: "short" as const }),
+    ...(withTime
+      ? { hour: "2-digit", minute: "2-digit", hourCycle: "h23" as const }
+      : { weekday: "short" as const }),
   }).format(new Date(value));
 }
 
-export function communityTime(listing: Pick<CommunityListingDTO, "startsAt" | "endsAt" | "timeZone">, locale: string, t: Translate): string {
-  if (!listing.startsAt) return t("Chưa rõ giờ");
-  const time = (value: string) => new Intl.DateTimeFormat(locale, { timeZone: listing.timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(value));
+export function communityTime(
+  listing: Pick<CommunityListingDTO, "startsAt" | "endsAt" | "timeZone">,
+  locale: string,
+  t: Translate
+): string {
+  const time = (value: string) =>
+    new Intl.DateTimeFormat(locale, {
+      timeZone: listing.timeZone,
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+    }).format(new Date(value));
   const start = time(listing.startsAt);
-  if (!listing.endsAt) return t("Từ {0} · Chưa rõ giờ kết thúc", [start]);
-  const sameDay = communityDate(listing.startsAt, listing.timeZone, locale) === communityDate(listing.endsAt, listing.timeZone, locale);
-  return `${start} – ${time(listing.endsAt)}${sameDay ? "" : ` (${communityDate(listing.endsAt, listing.timeZone, locale)})`}`;
+  if (!listing.endsAt) return t("Từ {0}", [start]);
+  const sameDay =
+    communityDate(listing.startsAt, listing.timeZone, locale) ===
+    communityDate(listing.endsAt, listing.timeZone, locale);
+  return `${start} – ${time(listing.endsAt)}${
+    sameDay ? "" : ` (${communityDate(listing.endsAt, listing.timeZone, locale)})`
+  }`;
 }

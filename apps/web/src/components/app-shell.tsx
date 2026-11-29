@@ -11,6 +11,7 @@ import { Onboarding } from "./onboarding";
 import { unreadChatRooms, type ChatBadges } from "@/lib/chat-read";
 import { Avatar } from "./primitives";
 import { PublicShell } from "./public-shell";
+import { Loading } from "./loading";
 const tabs: { href: string; label: string; icon: IconName }[] = [
   { href: "/", label: "Kèo cầu lông", icon: "badminton" },
   { href: "/messages", label: "Tin nhắn", icon: "chat" },
@@ -21,13 +22,14 @@ export function AppShell({ children }: { children: ReactNode }) {
   const { t } = useI18n();
 
   const path = usePathname();
-  const { user, token, ready } = useAuth();
+  const { user, token, restoring } = useAuth();
   const [chatUnread, setChatUnread] = useState(0);
   const [intro, setIntro] = useState(false);
   useEffect(() => {
-    if (user)
+    if (user && path !== "/login")
       setIntro(localStorage.getItem(`voi.onboarding.${user.id}`) !== "done");
-  }, [user?.id]);
+    else setIntro(false);
+  }, [user, path]);
   useEffect(() => {
     const show = () => setIntro(true);
     window.addEventListener("voi:onboarding", show);
@@ -54,12 +56,10 @@ export function AppShell({ children }: { children: ReactNode }) {
     };
   }, []);
   const [unread, setUnread] = useState(0);
+  const onLogin = path === "/login";
+  const userId = user?.id ?? null;
   useEffect(() => {
-    const theme = localStorage.getItem("voi.theme") ?? "system";
-    document.documentElement.dataset.theme = theme;
-  }, []);
-  useEffect(() => {
-    if (!token) {
+    if (!token || !userId || onLogin) {
       setUnread(0);
       setChatUnread(0);
       return;
@@ -70,7 +70,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         .then((data) => {
           if (active) {
             setUnread(data.alertsUnread);
-            if (user) setChatUnread(unreadChatRooms(user.id, data.chats).size);
+            setChatUnread(unreadChatRooms(userId, data.chats).size);
           }
         })
         .catch(() => undefined);
@@ -84,47 +84,39 @@ export function AppShell({ children }: { children: ReactNode }) {
       window.removeEventListener("voi:badges", load);
       window.removeEventListener("voi:chat-read", load);
     };
-  }, [token, user]);
+  }, [token, userId, onLogin]);
   const active = (href: string) =>
     href === "/"
       ? path === "/" || path === "/discover" || path.startsWith("/sessions") || path.startsWith("/community-listings/")
-      : path.startsWith(href);
-  const compactActive = (href: string) =>
-    active(href) || (href === "/profile" && path.startsWith("/settings"));
-  const section =
-    tabs.find((tab) => active(tab.href))?.label ??
-    (path.startsWith("/people")
-      ? t("Người chơi")
-      : path.startsWith("/groups")
-        ? t("Nhóm của tôi")
-        : path.startsWith("/settings")
-          ? t("Cài đặt")
+      : href === "/profile"
+        ? path.startsWith("/profile") || path.startsWith("/settings")
+        : path.startsWith(href);
+  const section = path.startsWith("/settings")
+    ? t("Cài đặt")
+    : tabs.find((tab) => active(tab.href))?.label ??
+      (path.startsWith("/people")
+        ? t("Người chơi")
+        : path.startsWith("/groups")
+          ? t("Nhóm của tôi")
           : path.startsWith("/map")
             ? t("Kèo trên bản đồ")
             : t("Lời mời"));
   if (path.startsWith("/dev-preview")) return <>{children}</>;
-  // Discovery must remain usable even if restoring an old session stalls.
-  if (!user && (path === "/discover" || path.startsWith("/community-listings/") || path === "/"))
-    return <PublicShell>{children}</PublicShell>;
-  if (!ready)
+  if (restoring) return <Loading variant="screen" />;
+  // Keep /login out of the authenticated shell while redirecting to "/".
+  if (path === "/login")
     return (
-      <main className="launch-screen">
-        <div className="brand">
-          <Image
-            src="/voi-app-icon.png"
-            alt=""
-            width={40}
-            height={40}
-            className="app-icon"
-            priority
-          />
-          voi
-        </div>
-        <div className="loading" role="status">
-          {t("Đang tải…")}
-        </div>
+      <main id="main" className="auth-root">
+        {children}
       </main>
     );
+  if (
+    !user &&
+    (path === "/" ||
+      path === "/discover" ||
+      path.startsWith("/community-listings/"))
+  )
+    return <PublicShell>{children}</PublicShell>;
   if (!user)
     return (
       <main id="main" className="auth-root">
@@ -186,25 +178,15 @@ export function AppShell({ children }: { children: ReactNode }) {
         </Link>
         <div className="sidebar-bottom">
           <Link
-            className={`nav-link ${path.startsWith("/settings") ? "active" : ""}`}
-            aria-current={path.startsWith("/settings") ? "page" : undefined}
-            href="/settings"
+            href="/profile"
+            className="row"
+            style={{ padding: "16px 12px 0" }}
           >
-            <Icon name="settings" />
-            {t("Cài đặt")}
+            <Avatar name={user.displayName} url={user.avatarUrl} />
+            <div>
+              <strong style={{ fontSize: "var(--type-footnote)" }}>{user.displayName}</strong>
+            </div>
           </Link>
-          {user && (
-            <Link
-              href="/profile"
-              className="row"
-              style={{ padding: "16px 12px 0" }}
-            >
-              <Avatar name={user.displayName} url={user.avatarUrl} />
-              <div>
-                <strong style={{ fontSize: "var(--type-footnote)" }}>{user.displayName}</strong>
-              </div>
-            </Link>
-          )}
         </div>
       </aside>
       <div className="workspace">
@@ -237,15 +219,13 @@ export function AppShell({ children }: { children: ReactNode }) {
             >
               <Icon name="bell" />
             </Link>
-            {user && (
-              <Link href="/profile" aria-label={t("Hồ sơ cá nhân")}>
-                <Avatar
-                  name={user.displayName}
-                  url={user.avatarUrl}
-                  size={34}
-                />
-              </Link>
-            )}
+            <Link href="/profile" aria-label={t("Hồ sơ cá nhân")}>
+              <Avatar
+                name={user.displayName}
+                url={user.avatarUrl}
+                size={34}
+              />
+            </Link>
           </div>
         </header>
         <main className="content" id="main">
@@ -255,8 +235,8 @@ export function AppShell({ children }: { children: ReactNode }) {
       <nav className="bottom-nav" aria-label={t("Điều hướng trên điện thoại")}>
         {tabs.map((tab) => (
           <Link
-            className={compactActive(tab.href) ? "active" : ""}
-            aria-current={compactActive(tab.href) ? "page" : undefined}
+            className={active(tab.href) ? "active" : ""}
+            aria-current={active(tab.href) ? "page" : undefined}
             href={tab.href}
             key={tab.href}
           >
@@ -264,7 +244,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               <Icon
                 name={tab.icon}
                 size={22}
-                active={compactActive(tab.href)}
+                active={active(tab.href)}
               />
               {((tab.icon === "chat" && chatUnread > 0) ||
                 (tab.icon === "bell" && unread > 0)) && (
@@ -277,16 +257,14 @@ export function AppShell({ children }: { children: ReactNode }) {
           </Link>
         ))}
       </nav>
-      {user && (
-        <Onboarding
-          key={String(intro)}
-          open={intro}
-          onFinish={() => {
-            localStorage.setItem(`voi.onboarding.${user.id}`, "done");
-            setIntro(false);
-          }}
-        />
-      )}
+      <Onboarding
+        key={String(intro)}
+        open={intro}
+        onFinish={() => {
+          localStorage.setItem(`voi.onboarding.${user.id}`, "done");
+          setIntro(false);
+        }}
+      />
     </div>
   );
 }

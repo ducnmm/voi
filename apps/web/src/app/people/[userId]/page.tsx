@@ -10,7 +10,8 @@ import { useResource } from "@/lib/use-resource";
 import { useAuth } from "@/lib/auth";
 import { request } from "@/lib/api-client";
 import type { PublicUser, Review } from "@/lib/api-types";
-import { ErrorNote, Spinner } from "@/components/ui";
+import { Loading } from "@/components/loading";
+import { ErrorNote } from "@/components/ui";
 type Profile = PublicUser & {
   hostedCount: number;
   joinedCount: number;
@@ -38,7 +39,7 @@ function PersonDetail() {
   const follows = useResource<{ users: PublicUser[] }>("/me/following");
   const [busy, setBusy] = useState(false);
   if (!profile.data)
-    return profile.error ? <ErrorNote message={profile.error} /> : <Spinner />;
+    return profile.error ? <ErrorNote message={profile.error} /> : <Loading />;
   const person = profile.data.profile;
   const following = follows.data?.users.some((p) => p.id === userId);
   return (
@@ -114,7 +115,7 @@ function PersonDetail() {
         </h2>
         {reviews.error && <ErrorNote message={reviews.error} />}
         {reviews.loading ? (
-          <Spinner />
+          <Loading variant="compact" />
         ) : reviews.data?.reviews.length === 0 ? (
           <p className="muted" style={{ fontSize: "var(--type-footnote)", marginTop: 18 }}>
             {t("Chưa có đánh giá. Những buổi chơi sẽ kể câu chuyện của bạn.")}

@@ -10,6 +10,53 @@ final class DemoStore: ObservableObject {
     @Published var unreadChatCount = 0
 
     private static let chatReadKey = "voi.chatLastRead"
+    private static let blockedUsersKey = "voi.blockedUsers"
+    private static let reportedMessagesKey = "voi.reportedMessages"
+    private static let reportedReviewsKey = "voi.reportedReviews"
+
+    @Published var blockedUserIds: Set<String> = []
+    @Published var reportedMessageIds: Set<String> = []
+    @Published var reportedReviewIds: Set<String> = []
+
+    init() {
+        blockedUserIds = Set(UserDefaults.standard.stringArray(forKey: Self.blockedUsersKey) ?? [])
+        reportedMessageIds = Set(UserDefaults.standard.stringArray(forKey: Self.reportedMessagesKey) ?? [])
+        reportedReviewIds = Set(UserDefaults.standard.stringArray(forKey: Self.reportedReviewsKey) ?? [])
+    }
+
+    // MARK: Safety (Report & Block — App Store Guideline 1.2)
+
+    func isBlocked(_ userId: String) -> Bool {
+        blockedUserIds.contains(userId)
+    }
+
+    func blockUser(_ userId: String) {
+        blockedUserIds.insert(userId)
+        UserDefaults.standard.set(Array(blockedUserIds), forKey: Self.blockedUsersKey)
+    }
+
+    func unblockUser(_ userId: String) {
+        blockedUserIds.remove(userId)
+        UserDefaults.standard.set(Array(blockedUserIds), forKey: Self.blockedUsersKey)
+    }
+
+    func isMessageReported(_ messageId: String) -> Bool {
+        reportedMessageIds.contains(messageId)
+    }
+
+    func reportMessage(_ messageId: String) {
+        reportedMessageIds.insert(messageId)
+        UserDefaults.standard.set(Array(reportedMessageIds), forKey: Self.reportedMessagesKey)
+    }
+
+    func isReviewReported(_ reviewId: String) -> Bool {
+        reportedReviewIds.contains(reviewId)
+    }
+
+    func reportReview(_ reviewId: String) {
+        reportedReviewIds.insert(reviewId)
+        UserDefaults.standard.set(Array(reportedReviewIds), forKey: Self.reportedReviewsKey)
+    }
 
     // MARK: People
 

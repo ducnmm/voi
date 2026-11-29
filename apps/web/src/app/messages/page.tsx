@@ -14,8 +14,17 @@ import type { ChatMessage, GroupSummary, SessionCard } from "@/lib/api-types";
 import { RequireAuth } from "@/components/require-auth";
 import { Title, Avatar, Empty } from "@/components/primitives";
 import { Icon } from "@/components/icon";
-import { ErrorNote, Spinner } from "@/components/ui";
-type Room = { id: string; name: string; kind: "groups" | "sessions" };
+import { Loading } from "@/components/loading";
+import { ErrorNote } from "@/components/ui";
+
+type Room = {
+  id: string;
+  name: string;
+  kind: "groups" | "sessions";
+  subtitle: string;
+  ended?: boolean;
+};
+
 export default function MessagesPage() {
   return (
     <RequireAuth>
@@ -23,8 +32,9 @@ export default function MessagesPage() {
     </RequireAuth>
   );
 }
+
 function Messages() {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
 
   const groups = useResource<{ groups: GroupSummary[] }>("/groups");
   const sessions = useResource<{ sessions: SessionCard[] }>(
@@ -33,39 +43,118 @@ function Messages() {
   const past = useResource<{ sessions: SessionCard[] }>(
     "/sessions?scope=past&limit=100",
   );
-  const [selected, setSelected] = useState<Room | null>(null);
-  const rooms: Room[] = [
-    ...(groups.data?.groups ?? []).map((g) => ({
-      id: g.id,
-      name: g.name,
-      kind: "groups" as const,
-    })),
-    ...[...(sessions.data?.sessions ?? []), ...(past.data?.sessions ?? [])].map(
-      (s) => ({
+  const [selectedRef, setSelectedRef] = useState<{
+    id: string;
+    kind: "groups" | "sessions";
+    fallbackName: string;
+  } | null>(null);
+
+  const { groupRooms, sessionRooms, rooms } = useMemo(() => {
+    const now = Date.now();
+    const shortDate = new Intl.DateTimeFormat(locale, {
+      day: "2-digit",
+      month: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+
+    const gRooms: Room[] = (groups.data?.groups ?? []).map((g) => {
+      const members = t("{0} thành viên", [g.memberCount]);
+      const subtitle =
+        g.upcomingSessionCount && g.upcomingSessionCount > 0
+          ? `${members} · ${t("{0} kèo sắp tới", [g.upcomingSessionCount])}`
+          : members;
+      return {
+        id: g.id,
+        name: g.name,
+        kind: "groups" as const,
+        subtitle,
+      };
+    });
+
+    const seen = new Set<string>();
+    const combinedSessions: SessionCard[] = [];
+    for (const s of [
+      ...(sessions.data?.sessions ?? []),
+      ...(past.data?.sessions ?? []),
+    ]) {
+      if (!seen.has(s.id)) {
+        seen.add(s.id);
+        combinedSessions.push(s);
+      }
+    }
+    combinedSessions.sort((a, b) => {
+      const aUp = new Date(a.endsAt).getTime() >= now;
+      const bUp = new Date(b.endsAt).getTime() >= now;
+      if (aUp !== bUp) return aUp ? -1 : 1;
+      const aStart = new Date(a.startsAt).getTime();
+      const bStart = new Date(b.startsAt).getTime();
+      return aUp ? aStart - bStart : bStart - aStart;
+    });
+
+    const sRooms: Room[] = combinedSessions.map((s) => {
+      const ended = new Date(s.endsAt).getTime() < now;
+      const dateLabel = shortDate.format(new Date(s.startsAt));
+      return {
         id: s.id,
         name: s.title || s.venueName,
         kind: "sessions" as const,
-      }),
-    ),
-  ];
+        subtitle: `${dateLabel} · ${s.venueName}`,
+        ended,
+      };
+    });
+
+    return {
+      groupRooms: gRooms,
+      sessionRooms: sRooms,
+      rooms: [...gRooms, ...sRooms],
+    };
+  }, [groups.data, sessions.data, past.data, locale, t]);
+
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const group = params.get("group");
-    if (group)
-      setSelected({
+    if (group) {
+      setSelectedRef({
         id: group,
-        name: t("Trò chuyện trong nhóm"),
         kind: "groups",
+        fallbackName: t("Trò chuyện trong nhóm"),
       });
+    }
     const id = params.get("session");
-    if (id)
-      setSelected({ id, name: t("Trò chuyện trong kèo"), kind: "sessions" });
-  }, []);
-  const room = selected ?? rooms[0];
-  const { user, token } = useAuth();
+    if (id) {
+      setSelectedRef({
+        id,
+        kind: "sessions",
+        fallbackName: t("Trò chuyện trong kèo"),
+      });
+    }
+  }, [t]);
+
+  const resolvedSelected: Room | null = useMemo(() => {
+    if (!selectedRef) return null;
+    const match = rooms.find(
+      (item) => item.kind === selectedRef.kind && item.id === selectedRef.id,
+    );
+    return (
+      match ?? {
+        id: selectedRef.id,
+        kind: selectedRef.kind,
+        name: selectedRef.fallbackName,
+        subtitle:
+          selectedRef.kind === "groups"
+            ? t("Nhóm cầu lông")
+            : t("Trò chuyện trong kèo"),
+      }
+    );
+  }, [selectedRef, rooms, t]);
+
+  const room = resolvedSelected ?? rooms[0] ?? null;
+  const { user } = useAuth();
   const [search, setSearch] = useState("");
   const [unread, setUnread] = useState<Set<string>>(new Set());
   const badges = useResource<ChatBadges>("/me/badges");
+
   useEffect(() => {
     if (user && badges.data)
       setUnread(unreadChatRooms(user.id, badges.data.chats));
@@ -74,85 +163,134 @@ function Messages() {
     const timer = setInterval(() => void badges.reload(), 30000);
     return () => clearInterval(timer);
   }, [badges.reload]);
-  const visibleRooms = rooms.filter((item) =>
-    item.name.toLowerCase().includes(search.toLowerCase()),
+
+  const query = search.trim().toLowerCase();
+  const visibleGroups = useMemo(
+    () =>
+      groupRooms.filter(
+        (item) =>
+          !query ||
+          item.name.toLowerCase().includes(query) ||
+          item.subtitle.toLowerCase().includes(query),
+      ),
+    [groupRooms, query],
   );
+  const visibleSessions = useMemo(
+    () =>
+      sessionRooms.filter(
+        (item) =>
+          !query ||
+          item.name.toLowerCase().includes(query) ||
+          item.subtitle.toLowerCase().includes(query),
+      ),
+    [sessionRooms, query],
+  );
+
+  const selectRoom = (item: Room) => {
+    setSelectedRef({
+      id: item.id,
+      kind: item.kind,
+      fallbackName: item.name,
+    });
+    if (user) {
+      const key = `${item.kind === "groups" ? "group" : "session"}:${item.id}`;
+      markChatRead(user.id, key);
+      setUnread((current) => {
+        const next = new Set(current);
+        next.delete(key);
+        return next;
+      });
+    }
+  };
+
+  const renderRoomButton = (item: Room) => {
+    const isActive = room?.kind === item.kind && room?.id === item.id;
+    const isUnread = unread.has(
+      `${item.kind === "groups" ? "group" : "session"}:${item.id}`,
+    );
+    return (
+      <button
+        key={`${item.kind}:${item.id}`}
+        className={`room ${isActive ? "active" : ""} ${item.ended ? "is-ended" : ""}`}
+        onClick={() => selectRoom(item)}
+      >
+        <span className={`room-icon ${item.kind === "groups" ? "is-group" : "is-session"}`}>
+          <Icon name={item.kind === "groups" ? "people" : "badminton"} size={18} />
+        </span>
+        <div className="room-meta">
+          <strong>{item.name}</strong>
+          <p>{item.subtitle}</p>
+        </div>
+        {isUnread && (
+          <span className="room-unread" aria-label={t("Tin nhắn chưa đọc")} />
+        )}
+        <span className="room-chevron" aria-hidden="true">
+          <Icon name="chevron" size={14} />
+        </span>
+      </button>
+    );
+  };
+
   return (
     <>
-      <Title
-        title={t("Tin nhắn")}
-      />
+      {(groups.loading || !room) && <Title title={t("Tin nhắn")} />}
       {groups.error && <ErrorNote message={groups.error} />}
       {sessions.error && <ErrorNote message={sessions.error} />}
       {groups.loading ? (
-        <Spinner />
+        <Loading />
       ) : !room ? (
         <Empty icon="chat" title={t("Câu chuyện bắt đầu từ một kèo")}>
           {t("Tham gia nhóm hoặc kèo để trò chuyện cùng mọi người.")}
         </Empty>
       ) : (
-        <div className={`chat-layout ${selected ? "has-selection" : ""}`}>
+        <div
+          className={`chat-layout ${resolvedSelected ? "has-selection" : ""}`}
+        >
           <nav className="rooms" aria-label={t("Hội thoại")}>
+            <header className="rooms-header">
+              <h1>{t("Tin nhắn")}</h1>
+            </header>
             <div className="chat-search">
-              <input
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-                placeholder={t("Tìm cuộc trò chuyện…")}
-                aria-label={t("Tìm cuộc trò chuyện")}
-              />
+              <div className="search-box">
+                <Icon name="search" size={16} />
+                <input
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                  placeholder={t("Tìm cuộc trò chuyện…")}
+                  aria-label={t("Tìm cuộc trò chuyện")}
+                />
+              </div>
             </div>
-            {visibleRooms.map((item) => (
-              <button
-                key={`${item.kind}:${item.id}`}
-                className={`room ${item.kind === room.kind && item.id === room.id ? "active" : ""}`}
-                onClick={() => {
-                  setSelected(item);
-                  if (user) {
-                    markChatRead(
-                      user.id,
-                      `${item.kind === "groups" ? "group" : "session"}:${item.id}`,
-                    );
-                    setUnread((current) => {
-                      const next = new Set(current);
-                      next.delete(
-                        `${item.kind === "groups" ? "group" : "session"}:${item.id}`,
-                      );
-                      return next;
-                    });
-                  }
-                }}
-              >
-                <Avatar name={item.name} />
-                <div>
-                  <strong style={{ fontSize: "var(--type-footnote)" }}>{item.name}</strong>
-                  <p>
-                    {item.kind === "groups"
-                      ? t("Nhóm cầu lông")
-                      : t("Trò chuyện trong kèo")}
-                  </p>
+            <div className="rooms-list">
+              {visibleGroups.length > 0 && (
+                <div className="rooms-section">
+                  <div className="rooms-section-title">{t("Nhóm")}</div>
+                  {visibleGroups.map(renderRoomButton)}
                 </div>
-                {unread.has(
-                  `${item.kind === "groups" ? "group" : "session"}:${item.id}`,
-                ) && (
-                  <span
-                    className="room-unread"
-                    aria-label={t("Tin nhắn chưa đọc")}
-                  />
-                )}
-              </button>
-            ))}
+              )}
+              {visibleSessions.length > 0 && (
+                <div className="rooms-section">
+                  <div className="rooms-section-title">{t("Kèo cầu lông")}</div>
+                  {visibleSessions.map(renderRoomButton)}
+                </div>
+              )}
+              {visibleGroups.length === 0 && visibleSessions.length === 0 && (
+                <p className="rooms-empty">{t("Không tìm thấy cuộc trò chuyện.")}</p>
+              )}
+            </div>
           </nav>
           <Conversation
             key={`${room.kind}:${room.id}`}
             room={room}
-            visible={Boolean(selected)}
-            onBack={() => setSelected(null)}
+            visible={Boolean(resolvedSelected)}
+            onBack={() => setSelectedRef(null)}
           />
         </div>
       )}
     </>
   );
 }
+
 function Conversation({
   room,
   onBack,
@@ -162,7 +300,7 @@ function Conversation({
   onBack: () => void;
   visible: boolean;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
 
   const { token, user } = useAuth();
   const path = `/${room.kind}/${room.id}/messages`;
@@ -193,6 +331,7 @@ function Conversation({
   const [shareUrl, setShareUrl] = useState("");
   const [sharing, setSharing] = useState(false);
   const [reconnect, setReconnect] = useState(0);
+
   useEffect(() => {
     if (
       user &&
@@ -204,6 +343,7 @@ function Conversation({
         `${room.kind === "groups" ? "group" : "session"}:${room.id}`,
       );
   }, [user, room.id, room.kind, resource.data, visible]);
+
   useLayoutEffect(() => {
     const node = history.current;
     if (!node) return;
@@ -214,6 +354,7 @@ function Conversation({
       node.scrollTop = node.scrollHeight;
     }
   }, [messages.length]);
+
   useEffect(() => {
     if (!token) return;
     let stopped = false;
@@ -264,12 +405,23 @@ function Conversation({
       socket.close();
     };
   }, [room.id, room.kind, token, reconnect, resource.reload, resource.setData]);
+
   // HTTP refresh keeps messages usable when a proxy does not support WebSocket upgrades.
   useEffect(() => {
     if (live) return;
     const timer = setInterval(() => void resource.reload(), 10000);
     return () => clearInterval(timer);
   }, [live, resource.reload]);
+
+  const timeFmt = useMemo(
+    () =>
+      new Intl.DateTimeFormat(locale, {
+        hour: "2-digit",
+        minute: "2-digit",
+      }),
+    [locale],
+  );
+
   return (
     <section className="chat-pane">
       <header className="chat-head row">
@@ -280,17 +432,21 @@ function Conversation({
         >
           <Icon name="arrow" size={18} />
         </button>
-        <Avatar name={room.name} />
-        <div>
+        <span className={`room-icon ${room.kind === "groups" ? "is-group" : "is-session"}`}>
+          <Icon name={room.kind === "groups" ? "people" : "badminton"} size={18} />
+        </span>
+        <div className="chat-head-meta">
           <h3>{room.name}</h3>
-          <p className="muted" style={{ fontSize: "var(--type-caption)", marginTop: 5 }}>
-            {live ? t("Đã kết nối trực tiếp") : t("Đang đồng bộ tin nhắn")}
+          <p className="muted chat-head-status">
+            <span className={`chat-live-dot ${live ? "is-live" : ""}`} aria-hidden="true" />
+            <span>
+              {live ? t("Đã kết nối trực tiếp") : t("Đang đồng bộ tin nhắn")}
+            </span>
           </p>
         </div>
         {room.kind === "groups" && (
           <button
-            className="icon-btn"
-            style={{ marginLeft: "auto" }}
+            className="icon-btn chat-share-btn"
             aria-label={t("Mời bạn vào nhóm")}
             disabled={busy}
             onClick={async () => {
@@ -319,7 +475,11 @@ function Conversation({
           </button>
         )}
       </header>
-      {resource.error && <ErrorNote message={resource.error} />}
+      {resource.error && (
+        <div className="chat-error-wrap">
+          <ErrorNote message={resource.error} />
+        </div>
+      )}
       <div
         className="chat-history"
         ref={history}
@@ -333,12 +493,17 @@ function Conversation({
         aria-label={t("Nội dung hội thoại")}
       >
         {resource.loading && !resource.data ? (
-          <Spinner />
+          <Loading variant="compact" />
+        ) : messages.length === 0 ? (
+          <div className="empty">
+            <Icon name="chat" size={32} />
+            <p>{t("Gửi lời chào đầu tiên đến mọi người nhé.")}</p>
+          </div>
         ) : (
           <>
             {olderCursor && (
               <button
-                className="btn btn-ghost"
+                className="btn btn-ghost chat-load-older"
                 disabled={busy}
                 onClick={async () => {
                   setBusy(true);
@@ -367,27 +532,58 @@ function Conversation({
                 {t("Tin nhắn trước đó")}
               </button>
             )}
-            {messages.length === 0 && !resource.loading && (
-              <div className="empty">
-                <Icon name="chat" size={32} />
-                <p>{t("Gửi lời chào đầu tiên đến mọi người nhé.")}</p>
-              </div>
-            )}
-            {messages.map((message) => (
-              <div
-                className={`bubble ${message.author.id === user?.id ? "mine" : ""}`}
-                key={message.id}
-              >
-                <small>
-                  {message.author.displayName} {t(" ·")}{" "}
-                  {new Date(message.createdAt).toLocaleTimeString(t("vi-VN"), {
-                    hour: "2-digit",
-                    minute: "2-digit",
-                  })}
-                </small>
-                {message.body}
-              </div>
-            ))}
+            <div className="chat-spacer" aria-hidden="true" />
+            {messages.map((message, index) => {
+              const isMine = message.author.id === user?.id;
+              const prev = messages[index - 1];
+              const next = messages[index + 1];
+              const curMs = new Date(message.createdAt).getTime();
+              const prevSame =
+                prev &&
+                prev.author.id === message.author.id &&
+                curMs - new Date(prev.createdAt).getTime() < 5 * 60 * 1000;
+              const nextSame =
+                next &&
+                next.author.id === message.author.id &&
+                new Date(next.createdAt).getTime() - curMs < 5 * 60 * 1000;
+
+              return (
+                <div
+                  key={message.id}
+                  className={`msg-row ${isMine ? "mine" : "theirs"} ${prevSame ? "is-grouped" : ""}`}
+                >
+                  {!isMine && (
+                    <div className="msg-avatar-slot">
+                      {!nextSame && (
+                        <Avatar
+                          name={message.author.displayName}
+                          url={message.author.avatarUrl}
+                          size={32}
+                        />
+                      )}
+                    </div>
+                  )}
+                  <div className="msg-col">
+                    {!isMine && !prevSame && (
+                      <span className="msg-sender">
+                        {message.author.displayName}
+                      </span>
+                    )}
+                    <div className={`bubble ${isMine ? "mine" : ""}`}>
+                      {message.body}
+                    </div>
+                    {!nextSame && (
+                      <time
+                        className="msg-time"
+                        dateTime={message.createdAt}
+                      >
+                        {timeFmt.format(new Date(message.createdAt))}
+                      </time>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
           </>
         )}
       </div>
@@ -431,14 +627,14 @@ function Conversation({
           value={draft}
           maxLength={2000}
           onChange={(e) => setDraft(e.target.value)}
-          placeholder={t("Nhắn gì đó cho mọi người…")}
+          placeholder={t("Nhắn tin…")}
         />
         <button
-          className="btn btn-primary"
+          className={`chat-send-btn ${draft.trim() ? "is-ready" : ""}`}
           aria-label={t("Gửi tin nhắn")}
           disabled={busy || !draft.trim()}
         >
-          <Icon name="send" size={18} />
+          <Icon name="send" size={17} />
         </button>
       </form>
       {shareUrl && (

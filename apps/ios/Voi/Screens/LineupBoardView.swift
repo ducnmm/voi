@@ -23,6 +23,7 @@ struct LineupBoardView: View {
         .background(VoiColor.background)
         .navigationTitle("Lineup")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.hidden, for: .tabBar)
     }
 
     private func courtCard(_ court: CourtLineup) -> some View {
@@ -114,7 +115,7 @@ private struct PlayerRow<MenuContent: View>: View {
                     Text(player.displayName)
                         .font(.subheadline.weight(.medium))
                         .foregroundStyle(VoiColor.ink)
-                    Text(player.skillLevel.label)
+                    Text(LocalizedStringKey(player.skillLevel.label))
                         .font(.caption)
                         .foregroundStyle(VoiColor.muted)
                 }
@@ -125,8 +126,10 @@ private struct PlayerRow<MenuContent: View>: View {
                     .foregroundStyle(VoiColor.muted)
             }
             .padding(VoiSpacing.sm)
-            .background(VoiColor.background)
-            .clipShape(RoundedRectangle(cornerRadius: VoiRadius.compact, style: .continuous))
+            .background(
+                VoiColor.fill,
+                in: RoundedRectangle(cornerRadius: VoiRadius.compact, style: .continuous)
+            )
         }
     }
 }

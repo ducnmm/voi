@@ -1,5 +1,5 @@
 import { Prisma } from "@prisma/client";
-import {presentVenue,type VenueWithRefs} from "./venue-catalog.js";
+import { presentVenue, venueInclude, type VenueWithRefs } from "./venue-catalog.js";
 import type { MatchResult } from "@prisma/client";
 import { calculatePerPlayerCostVnd, calculateTotalCostVnd } from "./cost.js";
 
@@ -15,7 +15,7 @@ export function presentMatchResult(result: MatchResult) {
 
 export const sessionInclude = Prisma.validator<Prisma.SessionInclude>()({
   group: true,
-  venue:{include:{externalRefs:true}},
+  venue: { include: venueInclude },
   invites: true,
   courts: {
     orderBy: { sortOrder: "asc" },
@@ -47,7 +47,7 @@ export const sessionInclude = Prisma.validator<Prisma.SessionInclude>()({
 /** Feed cards: group + invite token + RSVP counts. No lineup or participant users. */
 export const sessionFeedInclude = Prisma.validator<Prisma.SessionInclude>()({
   group: { select: { id: true, name: true } },
-  venue:{include:{externalRefs:true}},
+  venue: { include: venueInclude },
   participants: { select: { rsvpStatus: true } }
 });
 
@@ -99,7 +99,7 @@ function presentSessionCore(session: {
   feeTotalVnd: number | null;
   shuttlecockCostVnd: number | null;
   currency: string;
-  skillLevel: SessionFeedRow["skillLevel"];
+  skillLevels: SessionFeedRow["skillLevels"];
   visibility: SessionFeedRow["visibility"];
   costTrackingEnabled: boolean;
   feePerPlayerVnd: number | null;
@@ -128,7 +128,8 @@ function presentSessionCore(session: {
     feeTotalVnd: session.feeTotalVnd,
     shuttlecockCostVnd: session.shuttlecockCostVnd,
     currency: session.currency,
-    skillLevel: session.skillLevel,
+    skillLevel: session.skillLevels[0] ?? "OPEN",
+    skillLevels: session.skillLevels,
     visibility: session.visibility,
     costTrackingEnabled: session.costTrackingEnabled,
     feePerPlayerVnd: session.feePerPlayerVnd,

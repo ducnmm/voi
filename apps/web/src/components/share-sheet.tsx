@@ -3,6 +3,7 @@ import { useI18n } from "@/lib/i18n";
 import { useEffect, useState } from "react";
 import { Dialog } from "./dialog";
 import { Icon } from "./icon";
+import { Loading } from "./loading";
 import { ErrorNote } from "./ui";
 export function QRCode({ value, label }: { value: string; label: string }) {
   const { t } = useI18n();
@@ -42,9 +43,7 @@ export function QRCode({ value, label }: { value: string; label: string }) {
       </a>
     </div>
   ) : (
-    <div className="loading" role="status">
-      {t("Đang tạo mã QR…")}
-    </div>
+    <Loading variant="compact" label={t("Đang tạo mã QR…")} />
   );
 }
 export function ShareSheet({

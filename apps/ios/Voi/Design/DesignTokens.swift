@@ -1,19 +1,19 @@
 import SwiftUI
 import UIKit
 
-/// Brand palette. The primary brand colour is the original green; neutrals and
-/// brand colours adapt between light and dark appearance.
+/// Semantic Apple iOS palette that adapts automatically across Light/Dark
+/// appearance, elevated sheet contexts, high contrast, and iOS 18 vs iOS 26+.
 enum VoiColor {
-    static let background = Color.adaptive(light: 0xF7F7F5, dark: 0x111214)
-    static let surface    = Color.adaptive(light: 0xFFFFFF, dark: 0x1D1E21)
-    static let ink        = Color.adaptive(light: 0x14171A, dark: 0xF2F3F5)
-    static let muted      = Color.adaptive(light: 0x737880, dark: 0x9AA0A8)
-    static let line       = Color.adaptive(light: 0xDEDED9, dark: 0x34363B)
-    /// Primary brand colour: the brand green, brightened in dark mode so it
-    /// keeps strong contrast against the dark background.
-    static let court      = Color.adaptive(light: 0x246E57, dark: 0x4FBF99)
-    /// Secondary warm accent for status (e.g. "Maybe", "Full").
-    static let accent     = Color.adaptive(light: 0xE86138, dark: 0xF2885E)
+    static let background = Color(uiColor: .systemGroupedBackground)
+    static let surface    = Color(uiColor: .secondarySystemGroupedBackground)
+    static let fill       = Color(uiColor: .tertiarySystemFill)
+    static let ink        = Color(uiColor: .label)
+    static let muted      = Color(uiColor: .secondaryLabel)
+    static let line       = Color(uiColor: .separator)
+    /// Primary brand colour: native iOS system blue.
+    static let court      = Color(uiColor: .systemBlue)
+    /// Secondary warm accent for status (e.g. "Maybe", "Full", star ratings).
+    static let accent     = Color(uiColor: .systemOrange)
 }
 
 extension Color {
@@ -54,11 +54,14 @@ enum VoiSpacing {
 }
 
 enum VoiRadius {
-    /// Full-width surfaces and cards, matching the Home session cards.
-    static let card: CGFloat = 12
-    static let control: CGFloat = 10
-    static let compact: CGFloat = 8
-    static let prominent: CGFloat = 16
+    /// Concentric surface radius: 20pt on iOS 26+ Liquid Glass, 16pt on iOS 17–18.
+    static var card: CGFloat {
+        if #available(iOS 26.0, *) { return 20 }
+        return 16
+    }
+    static let control: CGFloat = 12
+    static let compact: CGFloat = 10
+    static let prominent: CGFloat = 20
     static let message: CGFloat = 18
 }
 
@@ -84,8 +87,7 @@ struct CapsuleLabel: View {
         .foregroundStyle(VoiColor.ink)
         .padding(.horizontal, VoiSpacing.md)
         .padding(.vertical, VoiSpacing.sm)
-        .background(VoiColor.background)
-        .clipShape(Capsule())
+        .background(VoiColor.fill, in: Capsule())
     }
 }
 
@@ -179,12 +181,84 @@ extension View {
     func voiCard() -> some View {
         self
             .padding(VoiSpacing.lg)
-            .background(VoiColor.surface)
-            .clipShape(RoundedRectangle(cornerRadius: VoiRadius.card, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: VoiRadius.card, style: .continuous)
-                    .stroke(VoiColor.line, lineWidth: 1)
+            .background(
+                VoiColor.surface,
+                in: RoundedRectangle(cornerRadius: VoiRadius.card, style: .continuous)
             )
+    }
+
+    /// Native primary CTA button: Liquid Glass prominent capsule on iOS 26+,
+    /// Apple prominent rounded button on iOS 17–18.
+    @ViewBuilder
+    func voiProminentButton(tint: Color = VoiColor.court, size: ControlSize = .large) -> some View {
+        if #available(iOS 26.0, *) {
+            self
+                .buttonStyle(.glassProminent)
+                .buttonBorderShape(.capsule)
+                .controlSize(size)
+                .tint(tint)
+        } else {
+            self
+                .buttonStyle(.borderedProminent)
+                .buttonBorderShape(.roundedRectangle(radius: VoiRadius.control))
+                .controlSize(size)
+                .tint(tint)
+        }
+    }
+
+    /// Native secondary/tinted button: capsule on iOS 26+, continuous rounded
+    /// rectangle on iOS 17–18.
+    @ViewBuilder
+    func voiTintedButton(tint: Color = VoiColor.court, size: ControlSize = .large) -> some View {
+        if #available(iOS 26.0, *) {
+            self
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.capsule)
+                .controlSize(size)
+                .tint(tint)
+        } else {
+            self
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.roundedRectangle(radius: VoiRadius.control))
+                .controlSize(size)
+                .tint(tint)
+        }
+    }
+
+    /// Native button switching cleanly between prominent and secondary tinted styles.
+    @ViewBuilder
+    func voiActionButton(prominent: Bool, tint: Color = VoiColor.court, size: ControlSize = .large) -> some View {
+        if prominent {
+            self.voiProminentButton(tint: tint, size: size)
+        } else {
+            self.voiTintedButton(tint: tint, size: size)
+        }
+    }
+
+    /// Compact inline pill button (e.g. Follow / Following).
+    @ViewBuilder
+    func voiCompactButton(prominent: Bool, tint: Color = VoiColor.court) -> some View {
+        if prominent {
+            if #available(iOS 26.0, *) {
+                self
+                    .buttonStyle(.glassProminent)
+                    .buttonBorderShape(.capsule)
+                    .controlSize(.small)
+                    .tint(tint)
+            } else {
+                self
+                    .buttonStyle(.borderedProminent)
+                    .buttonBorderShape(.capsule)
+                    .controlSize(.small)
+                    .tint(tint)
+            }
+        } else {
+            self
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.capsule)
+                .controlSize(.small)
+                .tint(tint)
+        }
     }
 }
 

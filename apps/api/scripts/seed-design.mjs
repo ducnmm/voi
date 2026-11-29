@@ -64,40 +64,40 @@ function dayAt(days, hour, durationH = 2) {
 const CONFIGS = [
   {
     title: "Tonight Rally", venueName: "Ky Hoa Badminton", ...hoursFromNow(6),
-    courtCount: 2, maxPlayers: 8, skillLevel: "INTERMEDIATE", feeTotalVnd: 240_000, shuttlecockCostVnd: 60_000,
+    courtCount: 2, maxPlayers: 8, skillLevels: ["TBY", "TB_MINUS", "TB"], feeTotalVnd: 240_000, shuttlecockCostVnd: 60_000,
     joined: ["An", "Binh", "Chi", "Duy", "Hai", "Linh", "Minh", "Tu"], waitlist: ["Quan", "Vy"],
     paid: ["An", "Chi", "Hai", "Minh"], seated: 8
   },
   {
     title: "Saturday Morning Doubles", venueName: "Phu Tho Sports Center", ...dayAt(1, 7),
-    courtCount: 3, maxPlayers: 12, skillLevel: "OPEN", feeTotalVnd: 300_000, shuttlecockCostVnd: 90_000,
+    courtCount: 3, maxPlayers: 12, skillLevels: ["OPEN"], feeTotalVnd: 300_000, shuttlecockCostVnd: 90_000,
     joined: ["Khoa", "Nga", "Duy", "Linh", "Quan", "Vy"], paid: ["Khoa", "Nga"], seated: 2
   },
   {
     title: "Thursday Smash", venueName: "Hoa Lu Badminton", ...dayAt(2, 19),
-    courtCount: 2, maxPlayers: 8, skillLevel: "ADVANCED", feeTotalVnd: 260_000, shuttlecockCostVnd: 70_000,
+    courtCount: 2, maxPlayers: 8, skillLevels: ["TB_PLUS", "TBK", "KHA"], feeTotalVnd: 260_000, shuttlecockCostVnd: 70_000,
     joined: ["Chi", "Minh", "An", "Binh", "Hai"], seated: 4
   },
   {
     title: "Beginner Friendly Friday", venueName: "Ky Hoa Badminton", ...dayAt(4, 18),
-    courtCount: 1, maxPlayers: 4, skillLevel: "BEGINNER", feeTotalVnd: 120_000, shuttlecockCostVnd: 30_000,
+    courtCount: 1, maxPlayers: 4, skillLevels: ["NEWBIE", "YEU"], feeTotalVnd: 120_000, shuttlecockCostVnd: 30_000,
     joined: ["Vy", "Khoa"], seated: 2
   },
   {
     title: "Sunday League", venueName: "Phu Tho Sports Center", ...dayAt(6, 9, 3),
-    courtCount: 4, maxPlayers: 16, skillLevel: "OPEN", feeTotalVnd: 480_000, shuttlecockCostVnd: 120_000,
+    courtCount: 4, maxPlayers: 16, skillLevels: ["OPEN"], feeTotalVnd: 480_000, shuttlecockCostVnd: 120_000,
     joined: ["An", "Binh", "Chi", "Duy", "Hai", "Linh", "Minh", "Tu", "Quan", "Vy"], waitlist: ["Khoa", "Nga"],
     paid: ["An", "Binh", "Chi", "Duy", "Hai"], seated: 8
   },
   {
     title: "Last Tuesday Social", venueName: "Ky Hoa Badminton", ...dayAt(-5, 19),
-    courtCount: 2, maxPlayers: 8, skillLevel: "INTERMEDIATE", feeTotalVnd: 200_000, shuttlecockCostVnd: 50_000,
+    courtCount: 2, maxPlayers: 8, skillLevels: ["TB_MINUS", "TB"], feeTotalVnd: 200_000, shuttlecockCostVnd: 50_000,
     joined: ["An", "Binh", "Chi", "Duy", "Hai", "Linh", "Minh", "Tu"],
     paid: ["An", "Binh", "Chi", "Duy", "Hai", "Linh", "Minh", "Tu"], seated: 8
   },
   {
     title: "Last Sunday Open", venueName: "Hoa Lu Badminton", ...dayAt(-9, 9),
-    courtCount: 1, maxPlayers: 4, skillLevel: "OPEN", feeTotalVnd: 120_000, shuttlecockCostVnd: 30_000,
+    courtCount: 1, maxPlayers: 4, skillLevels: ["OPEN"], feeTotalVnd: 120_000, shuttlecockCostVnd: 30_000,
     joined: ["Vy", "Khoa", "Hai", "Tu"], paid: ["Vy", "Khoa", "Hai", "Tu"], seated: 4
   }
 ];
@@ -132,7 +132,7 @@ async function main() {
         maxPlayers: cfg.maxPlayers,
         feeTotalVnd: cfg.feeTotalVnd,
         shuttlecockCostVnd: cfg.shuttlecockCostVnd,
-        skillLevel: cfg.skillLevel,
+        skillLevels: cfg.skillLevels,
         visibility: "PRIVATE_LINK"
       }
     });

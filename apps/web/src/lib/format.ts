@@ -33,12 +33,3 @@ export function formatSessionTime(startsAt: string, endsAt: string): string {
   const end = new Date(endsAt);
   return `${dateTimeFormatter().format(start)} – ${timeFormatter().format(end)}`;
 }
-
-export function formatDateTime(value: string): string {
-  return dateTimeFormatter().format(new Date(value));
-}
-
-// Converts a value from <input type="datetime-local"> into an ISO-8601 string.
-export function localInputToIso(value: string): string {
-  return new Date(value).toISOString();
-}

@@ -10,6 +10,7 @@ struct LoginView: View {
     @Environment(\.colorScheme) private var colorScheme
     @State private var isSigningIn = false
     @State private var errorMessage: String?
+    @State private var activeLegalDoc: LegalDocumentView.Document?
 
     var body: some View {
         ZStack {
@@ -25,31 +26,14 @@ struct LoginView: View {
                 .signInWithAppleButtonStyle(colorScheme == .dark ? .white : .black)
                 .frame(maxWidth: .infinity)
                 .frame(height: 50)
+                .clipShape(buttonShape)
                 .disabled(isSigningIn)
                 .accessibilityIdentifier(A11y.Login.apple)
 
-                Button {
-                    Task { await signInWithGoogle() }
-                } label: {
-                    HStack(spacing: VoiSpacing.sm) {
-                        GoogleLogo()
-                            .frame(width: 18, height: 18)
-                        Text("Sign in with Google")
-                            .font(.system(size: 17, weight: .medium))
-                    }
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 50)
-                    .foregroundStyle(VoiColor.ink)
-                    .background(VoiColor.surface, in: RoundedRectangle(cornerRadius: 8))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 8)
-                            .stroke(VoiColor.line, lineWidth: 1)
-                    )
-                }
-                .buttonStyle(.plain)
-                .disabled(isSigningIn)
-                .accessibilityLabel("Sign in with Google")
-                .accessibilityIdentifier(A11y.Login.google)
+                googleSignInButton
+                    .disabled(isSigningIn)
+                    .accessibilityLabel("Sign in with Google")
+                    .accessibilityIdentifier(A11y.Login.google)
 
                 if UITestLaunch.isEnabled {
                     Button("Sign in for tests") {
@@ -59,9 +43,27 @@ struct LoginView: View {
                     .accessibilityIdentifier(A11y.Login.dev)
                     .disabled(isSigningIn)
                 }
+
+                VStack(spacing: VoiSpacing.xs) {
+                    Text("By continuing, you agree to our")
+                        .font(.caption)
+                        .foregroundStyle(VoiColor.muted)
+                    HStack(spacing: VoiSpacing.md) {
+                        Button("Terms of Use") { activeLegalDoc = .terms }
+                        Text("·").foregroundStyle(VoiColor.muted)
+                        Button("Privacy Policy") { activeLegalDoc = .privacy }
+                    }
+                    .font(.caption.weight(.medium))
+                }
+                .padding(.top, VoiSpacing.md)
             }
             .frame(maxWidth: 360)
             .padding(.horizontal, VoiSpacing.xl)
+        }
+        .sheet(item: $activeLegalDoc) { doc in
+            NavigationStack {
+                LegalDocumentView(document: doc, showsDoneButton: true)
+            }
         }
         .alert("Sign-in failed", isPresented: Binding(
             get: { errorMessage != nil },
@@ -70,6 +72,57 @@ struct LoginView: View {
             Button("OK", role: .cancel) {}
         } message: {
             Text(errorMessage ?? "")
+        }
+    }
+
+    private var buttonShape: AnyShape {
+        if #available(iOS 26.0, *) {
+            AnyShape(Capsule())
+        } else {
+            AnyShape(RoundedRectangle(cornerRadius: VoiRadius.control, style: .continuous))
+        }
+    }
+
+    @ViewBuilder
+    private var googleSignInButton: some View {
+        let label = HStack(spacing: VoiSpacing.sm) {
+            GoogleLogo()
+                .frame(width: 18, height: 18)
+            Text("Sign in with Google")
+                .font(.system(size: 17, weight: .medium))
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: 50)
+        .foregroundStyle(VoiColor.ink)
+
+        if #available(iOS 26.0, *) {
+            Button {
+                Task { await signInWithGoogle() }
+            } label: {
+                HStack(spacing: VoiSpacing.sm) {
+                    GoogleLogo()
+                        .frame(width: 18, height: 18)
+                    Text("Sign in with Google")
+                        .font(.system(size: 17, weight: .medium))
+                }
+                .frame(maxWidth: .infinity)
+                .foregroundStyle(VoiColor.ink)
+            }
+            .buttonStyle(.glass)
+            .buttonBorderShape(.capsule)
+            .controlSize(.large)
+        } else {
+            Button {
+                Task { await signInWithGoogle() }
+            } label: {
+                label
+                    .background(VoiColor.surface, in: RoundedRectangle(cornerRadius: VoiRadius.control, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: VoiRadius.control, style: .continuous)
+                            .stroke(VoiColor.line, lineWidth: 0.5)
+                    )
+            }
+            .buttonStyle(.plain)
         }
     }
 

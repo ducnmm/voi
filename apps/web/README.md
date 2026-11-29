@@ -51,8 +51,6 @@ Restart Next.js after changing proxy configuration.
 - `/profile`, `/settings`: profile/photo/skill edits, notification preferences,
   appearance, Vietnamese/English, reminder lead time, onboarding replay, logout
   and account deletion.
-- Legacy `/find` and `/host` routes redirect to sessions/groups; mock venue
-  marketplace data was removed.
 
 ## Deployment configuration
 

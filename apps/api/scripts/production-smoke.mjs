@@ -84,7 +84,7 @@ const { session } = await call(`/groups/${group.id}/sessions`, h, "POST", {
   endsAt: new Date(Date.now() + 93600000).toISOString(),
   courtCount: 1,
   maxPlayers: 1,
-  skillLevel: "INTERMEDIATE",
+  skillLevels: ["TB", "TB_PLUS"],
   visibility: "PRIVATE_LINK",
   costTrackingEnabled: true,
   feePerPlayerVnd: 80000,

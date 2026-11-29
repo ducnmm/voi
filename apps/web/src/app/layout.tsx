@@ -4,6 +4,7 @@ import "leaflet/dist/leaflet.css";
 import "./globals.css";
 import { I18nProvider } from "@/lib/i18n";
 import { AppShell } from "@/components/app-shell";
+import { NavigationProgress } from "@/components/loading";
 import { AuthProvider } from "@/lib/auth";
 
 export const metadata: Metadata = {
@@ -18,8 +19,8 @@ export const viewport: Viewport = {
   viewportFit: "cover",
   colorScheme: "light dark",
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f7f7f5" },
-    { media: "(prefers-color-scheme: dark)", color: "#111214" },
+    { media: "(prefers-color-scheme: light)", color: "#f2f2f7" },
+    { media: "(prefers-color-scheme: dark)", color: "#000000" },
   ],
 };
 
@@ -29,11 +30,12 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       <head>
         <script
           dangerouslySetInnerHTML={{
-            __html: `try{document.documentElement.dataset.theme=localStorage.getItem("voi.theme")||"system"}catch{}`,
+            __html: `try{var r=document.documentElement;r.dataset.theme=localStorage.getItem("voi.theme")||"system";if(localStorage.getItem("voi.token"))r.dataset.authPending="1"}catch{}`,
           }}
         />
       </head>
       <body>
+        <NavigationProgress />
         <I18nProvider>
           <AuthProvider>
             <AppShell>{children}</AppShell>

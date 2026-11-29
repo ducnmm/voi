@@ -8,7 +8,7 @@ struct ProfileView: View {
     @EnvironmentObject private var environment: AppEnvironment
 
     @State private var displayName: String = ""
-    @State private var skillLevel: SkillLevel = .intermediate
+    @State private var skillLevel: SkillLevel = .tb
     @State private var didSave = false
     @State private var saveMessage = ""
     @State private var isSaving = false
@@ -55,9 +55,11 @@ struct ProfileView: View {
                             VStack(alignment: .leading, spacing: VoiSpacing.xs) {
                                 Text(displayName.isEmpty ? "You" : displayName)
                                     .font(.headline)
-                                Text(authSession.currentUser?.email ?? "you@example.com")
-                                    .font(.subheadline)
-                                    .foregroundStyle(VoiColor.muted)
+                                if let email = authSession.currentUser?.email, !email.isEmpty {
+                                    Text(email)
+                                        .font(.subheadline)
+                                        .foregroundStyle(VoiColor.muted)
+                                }
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
                         }
@@ -240,5 +242,6 @@ private struct ManageEventsView: View {
         .scrollIndicators(.hidden)
         .navigationTitle("Manage events")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.hidden, for: .tabBar)
     }
 }

@@ -1,13 +1,9 @@
 import { z } from "zod";
+import { normalizeSkillLevels, SkillLevelSchema } from "./skills.js";
 
 export const DEFAULT_CURRENCY = "VND" as const;
 
-export const SkillLevelSchema = z.enum([
-  "BEGINNER",
-  "INTERMEDIATE",
-  "ADVANCED",
-  "OPEN",
-]);
+export * from "./skills.js";
 
 export const RsvpStatusSchema = z.enum([
   "JOINED",
@@ -21,7 +17,6 @@ export const PaymentStatusSchema = z.enum(["NOT_REQUIRED", "UNPAID", "PAID"]);
 
 export const SessionVisibilitySchema = z.enum(["PRIVATE_LINK", "GROUP_ONLY"]);
 
-export type SkillLevel = z.infer<typeof SkillLevelSchema>;
 export type RsvpStatus = z.infer<typeof RsvpStatusSchema>;
 export type PaymentStatus = z.infer<typeof PaymentStatusSchema>;
 export type SessionVisibility = z.infer<typeof SessionVisibilitySchema>;
@@ -30,55 +25,74 @@ export const CreateGroupSchema = z.object({
   name: z.string().trim().min(1).max(80),
   description: z.string().trim().max(280).optional(),
   defaultVenueName: z.string().trim().max(120).optional(),
-  defaultVenueId:z.string().min(1).max(128).nullable().optional(),
+  defaultVenueId: z.string().min(1).max(128).nullable().optional(),
   defaultSkillLevel: SkillLevelSchema.default("OPEN"),
 });
 
-export const CreateSessionSchema = z.object({
-  title: z.string().trim().max(120).optional(),
-  startsAt: z.string().datetime(),
-  endsAt: z.string().datetime(),
-  venueName: z.string().trim().min(1).max(120),
-  venueId:z.string().min(1).max(128).nullable().optional(),
-  venueNote: z.string().trim().max(240).optional(),
-  courtCount: z.number().int().min(1).max(20),
-  maxPlayers: z.number().int().min(1).max(80).optional(),
-  feeTotalVnd: z.number().int().min(0).optional(),
-  shuttlecockCostVnd: z.number().int().min(0).optional(),
-  skillLevel: SkillLevelSchema.default("OPEN"),
-  visibility: SessionVisibilitySchema.default("PRIVATE_LINK"),
-  costTrackingEnabled: z.boolean().default(false),
-  feePerPlayerVnd: z.number().int().min(0).optional(),
-  venueLat: z.number().min(-90).max(90).optional(),
-  venueLng: z.number().min(-180).max(180).optional(),
-  imageUrls: z.array(z.string().url().max(500)).max(6).optional(),
-});
+export const CreateSessionSchema = z
+  .object({
+    title: z.string().trim().max(120).optional(),
+    startsAt: z.string().datetime(),
+    endsAt: z.string().datetime(),
+    venueName: z.string().trim().min(1).max(120),
+    venueId: z.string().min(1).max(128).nullable().optional(),
+    venueNote: z.string().trim().max(240).optional(),
+    courtCount: z.number().int().min(1).max(20),
+    maxPlayers: z.number().int().min(1).max(80).optional(),
+    feeTotalVnd: z.number().int().min(0).optional(),
+    shuttlecockCostVnd: z.number().int().min(0).optional(),
+    skillLevels: z.array(SkillLevelSchema).min(1).max(9).optional(),
+    skillLevel: SkillLevelSchema.optional(),
+    visibility: SessionVisibilitySchema.default("PRIVATE_LINK"),
+    costTrackingEnabled: z.boolean().default(false),
+    feePerPlayerVnd: z.number().int().min(0).optional(),
+    venueLat: z.number().min(-90).max(90).optional(),
+    venueLng: z.number().min(-180).max(180).optional(),
+    imageUrls: z.array(z.string().url().max(500)).max(6).optional(),
+  })
+  .transform(({ skillLevels, skillLevel, ...rest }) => ({
+    ...rest,
+    skillLevels: normalizeSkillLevels(
+      skillLevels ?? (skillLevel ? [skillLevel] : ["OPEN"])
+    ),
+  }));
 
-export const UpdateSessionSchema = z.object({
-  title: z.string().trim().max(120).optional(),
-  startsAt: z.string().datetime().optional(),
-  endsAt: z.string().datetime().optional(),
-  venueName: z.string().trim().min(1).max(120).optional(),
-  venueId:z.string().min(1).max(128).nullable().optional(),
-  venueNote: z.string().trim().max(240).optional(),
-  courtCount: z.number().int().min(1).max(20).optional(),
-  maxPlayers: z.number().int().min(1).max(80).optional(),
-  feeTotalVnd: z.number().int().min(0).optional(),
-  shuttlecockCostVnd: z.number().int().min(0).optional(),
-  skillLevel: SkillLevelSchema.optional(),
-  visibility: SessionVisibilitySchema.optional(),
-  costTrackingEnabled: z.boolean().optional(),
-  feePerPlayerVnd: z.number().int().min(0).nullable().optional(),
-  venueLat: z.number().min(-90).max(90).nullable().optional(),
-  venueLng: z.number().min(-180).max(180).nullable().optional(),
-  imageUrls: z.array(z.string().url().max(500)).max(6).optional(),
-});
+export const UpdateSessionSchema = z
+  .object({
+    title: z.string().trim().max(120).optional(),
+    startsAt: z.string().datetime().optional(),
+    endsAt: z.string().datetime().optional(),
+    venueName: z.string().trim().min(1).max(120).optional(),
+    venueId: z.string().min(1).max(128).nullable().optional(),
+    venueNote: z.string().trim().max(240).optional(),
+    courtCount: z.number().int().min(1).max(20).optional(),
+    maxPlayers: z.number().int().min(1).max(80).optional(),
+    feeTotalVnd: z.number().int().min(0).optional(),
+    shuttlecockCostVnd: z.number().int().min(0).optional(),
+    skillLevels: z.array(SkillLevelSchema).min(1).max(9).optional(),
+    skillLevel: SkillLevelSchema.optional(),
+    visibility: SessionVisibilitySchema.optional(),
+    costTrackingEnabled: z.boolean().optional(),
+    feePerPlayerVnd: z.number().int().min(0).nullable().optional(),
+    venueLat: z.number().min(-90).max(90).nullable().optional(),
+    venueLng: z.number().min(-180).max(180).nullable().optional(),
+    imageUrls: z.array(z.string().url().max(500)).max(6).optional(),
+  })
+  .transform(({ skillLevels, skillLevel, ...rest }) => ({
+    ...rest,
+    skillLevels:
+      skillLevels !== undefined
+        ? normalizeSkillLevels(skillLevels)
+        : skillLevel !== undefined
+          ? normalizeSkillLevels([skillLevel])
+          : undefined,
+  }));
 
 export const SessionFeedQuerySchema = z.object({
   scope: z.enum(["upcoming", "past"]).default("upcoming"),
   skill: SkillLevelSchema.optional(),
   venue: z.string().trim().min(1).max(120).optional(),
-  venueId:z.string().min(1).max(128).optional(),
+  venueId: z.string().min(1).max(128).optional(),
   availableOnly: z
     .enum(["true", "false"])
     .optional()
@@ -163,5 +177,3 @@ export const UpdateNotificationPreferenceSchema = z.object({
 });
 
 export * from "./community-listings.js";
-
-export * from "./skill-normalization.js";

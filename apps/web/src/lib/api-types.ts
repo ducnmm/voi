@@ -132,6 +132,7 @@ export interface SessionDetail {
   shuttlecockCostVnd: number | null;
   currency: string;
   skillLevel: SkillLevel;
+  skillLevels?: SkillLevel[];
   visibility: SessionVisibility;
   status: string;
   createdAt: string;

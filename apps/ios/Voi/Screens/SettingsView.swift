@@ -5,6 +5,11 @@ struct SettingsView: View {
     @EnvironmentObject private var languageManager: LanguageManager
     @EnvironmentObject private var themeManager: ThemeManager
     @EnvironmentObject private var environment: AppEnvironment
+    @EnvironmentObject private var store: DemoStore
+
+    private var appVersion: String {
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.0"
+    }
 
     @State private var remindersEnabled = true
     @State private var statusChangesEnabled = true
@@ -56,11 +61,32 @@ struct SettingsView: View {
                 }
             }
 
+            if !store.blockedUserIds.isEmpty {
+                Section("Safety") {
+                    NavigationLink {
+                        BlockedUsersView()
+                    } label: {
+                        HStack {
+                            Text("Blocked users")
+                            Spacer()
+                            Text("\(store.blockedUserIds.count)")
+                                .foregroundStyle(VoiColor.muted)
+                        }
+                    }
+                }
+            }
+
             Section("About") {
+                NavigationLink("Privacy Policy") {
+                    LegalDocumentView(document: .privacy)
+                }
+                NavigationLink("Terms of Use") {
+                    LegalDocumentView(document: .terms)
+                }
                 HStack {
                     Text("Version")
                     Spacer()
-                    Text("0.1.0").foregroundStyle(VoiColor.muted)
+                    Text(appVersion).foregroundStyle(VoiColor.muted)
                 }
             }
 
@@ -73,6 +99,7 @@ struct SettingsView: View {
         }
         .navigationTitle("Settings")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.hidden, for: .tabBar)
         .task { await loadPrefs() }
         .alert("Delete account?", isPresented: $confirmDelete) {
             Button("Delete", role: .destructive) {
@@ -141,5 +168,35 @@ struct SettingsView: View {
         } catch {
             prefsError = "Could not save notification preferences."
         }
+    }
+}
+
+private struct BlockedUsersView: View {
+    @EnvironmentObject private var store: DemoStore
+
+    private var blockedIds: [String] {
+        store.blockedUserIds.sorted()
+    }
+
+    var body: some View {
+        List {
+            if blockedIds.isEmpty {
+                ContentUnavailableView("No blocked users", systemImage: "hand.raised.slash")
+            } else {
+                ForEach(blockedIds, id: \.self) { userId in
+                    HStack {
+                        Text(store.person(id: userId)?.name ?? userId)
+                        Spacer()
+                        Button("Unblock") {
+                            store.unblockUser(userId)
+                        }
+                        .voiCompactButton(prominent: false)
+                    }
+                }
+            }
+        }
+        .navigationTitle("Blocked users")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.hidden, for: .tabBar)
     }
 }

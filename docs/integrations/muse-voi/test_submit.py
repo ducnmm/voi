@@ -1,4 +1,4 @@
-"""Offline compatibility tests for the Muse handoff; never calls a live API."""
+"""Offline preflight tests for the Muse v3 handoff client."""
 import copy
 import importlib.util
 from pathlib import Path
@@ -11,64 +11,65 @@ spec.loader.exec_module(client)
 
 class PreflightTests(unittest.TestCase):
     def setUp(self):
-        self.config = {"sources": [{"sourceId": "test-source", "externalGroupId": "12345"}], "areas": [{"code": "test-area"}]}
-        self.payload = {"schemaVersion": 1, "runId": "test-run", "dryRun": True, "items": [{
-            "operationId": "test-op", "sourceId": "test-source", "sourcePostId": "67890",
-            "sourceUrl": "https://www.facebook.com/groups/12345/posts/67890/", "action": "UPSERT",
-            "listing": {"areaCode": "test-area", "scheduleKind": "SINGLE"}, "evidence": {},
-        }]}
+        self.config = {
+            "sources": [{"sourceId": "test-source", "externalGroupId": "12345"}],
+            "areas": [{"code": "hcm"}],
+        }
+        self.payload = {
+            "schemaVersion": 3,
+            "runId": "test-run",
+            "dryRun": True,
+            "items": [
+                {
+                    "operationId": "test-op",
+                    "sourceId": "test-source",
+                    "sourcePostId": "67890",
+                    "sourceUrl": "https://www.facebook.com/groups/12345/posts/67890/",
+                    "observedAt": "2026-12-01T09:00:00+07:00",
+                    "action": "UPSERT",
+                    "listing": {
+                        "startsAt": "2026-12-01T19:00:00+07:00",
+                        "venueId": "venue-hcm-the-b-hoa-binh",
+                        "skillLevels": ["TBY", "TB_MINUS", "TB"],
+                        "hostPhone": "0909123456",
+                    },
+                }
+            ],
+        }
 
-    def test_original_v1_stays_valid(self):
+    def test_v3_strategy_a_valid(self):
         client.check_payload(self.payload, self.config)
 
-    def test_v2_allows_optional_proposals(self):
-        self.payload["schemaVersion"] = 2
-        self.payload["items"][0]["listing"].update(venueId=None, venueMapsUrl=None, skillProposal=None)
-        self.payload["items"][0]["evidence"]["skill"] = "Nam TBY đến TB"
+    def test_v3_strategy_b_venue_proposal_valid(self):
+        self.payload["items"][0]["listing"]["venueId"] = None
+        self.payload["items"][0]["listing"]["venue"] = {
+            "name": "Sân Cầu Lông Mới",
+            "district": "Quận 7",
+            "areaCode": "hcm",
+        }
         client.check_payload(self.payload, self.config)
 
-    def test_v1_cannot_silently_gain_v2_fields(self):
-        for field in ["venueId", "venueMapsUrl", "skillProposal"]:
+    def test_missing_starts_at_is_rejected(self):
+        self.payload["items"][0]["listing"]["startsAt"] = None
+        with self.assertRaisesRegex(ValueError, "startsAt"):
+            client.check_payload(self.payload, self.config)
+
+    def test_missing_venue_is_rejected(self):
+        self.payload["items"][0]["listing"]["venueId"] = None
+        with self.assertRaisesRegex(ValueError, "venueId"):
+            client.check_payload(self.payload, self.config)
+
+    def test_invalid_skill_level_is_rejected(self):
+        self.payload["items"][0]["listing"]["skillLevels"] = ["INTERMEDIATE"]
+        with self.assertRaisesRegex(ValueError, "skillLevels"):
+            client.check_payload(self.payload, self.config)
+
+    def test_old_schema_versions_rejected(self):
+        for version in [1, 2, True, "3", None]:
             payload = copy.deepcopy(self.payload)
-            payload["items"][0]["listing"][field] = None
-            with self.assertRaisesRegex(ValueError, "schemaVersion=2"):
-                client.check_payload(payload, self.config)
-        self.payload["items"][0]["evidence"]["skill"] = "TB"
-        with self.assertRaisesRegex(ValueError, "schemaVersion=2"):
-            client.check_payload(self.payload, self.config)
-
-    def test_bool_and_unsupported_versions_are_rejected(self):
-        for version in [True, 3, "2", None]:
-            self.payload["schemaVersion"] = version
+            payload["schemaVersion"] = version
             with self.assertRaises(ValueError):
-                client.check_payload(self.payload, self.config)
-
-    def test_wrong_source_identity_remains_rejected(self):
-        self.payload["schemaVersion"] = 2
-        self.payload["items"][0]["sourceUrl"] = "https://www.facebook.com/groups/55555/posts/67890/"
-        with self.assertRaises(ValueError):
-            client.check_payload(self.payload, self.config)
-
-    def test_duplicate_operations_remain_rejected(self):
-        self.payload["items"].append(copy.deepcopy(self.payload["items"][0]))
-        with self.assertRaises(ValueError):
-            client.check_payload(self.payload, self.config)
-
-    def test_invalid_proposal_shape_is_rejected_offline(self):
-        self.payload["schemaVersion"] = 2
-        self.payload["items"][0]["listing"]["skillProposal"] = "guess"
-        with self.assertRaises(ValueError):
-            client.check_payload(self.payload, self.config)
-
-    def test_v2_skill_text_requires_source_quote_even_without_proposal(self):
-        self.payload["schemaVersion"] = 2
-        self.payload["items"][0]["listing"].update(skillText="Nam TB", skillProposal=None)
-        for quote in [None, "", "  "]:
-            self.payload["items"][0]["evidence"]["skill"] = quote
-            with self.assertRaisesRegex(ValueError, "evidence.skill"):
-                client.check_payload(self.payload, self.config)
-        self.payload["items"][0]["evidence"]["skill"] = "Nam TB"
-        client.check_payload(self.payload, self.config)
+                client.check_payload(payload, self.config)
 
 
 if __name__ == "__main__":

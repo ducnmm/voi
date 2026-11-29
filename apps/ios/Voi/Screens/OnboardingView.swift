@@ -42,6 +42,7 @@ struct OnboardingView: View {
                 }
             }
             .tabViewStyle(.page)
+            .indexViewStyle(.page(backgroundDisplayMode: .always))
 
             Button {
                 if page < slides.count - 1 {
@@ -53,12 +54,8 @@ struct OnboardingView: View {
                 Text(page < slides.count - 1 ? "Next" : "Get started")
                     .font(.headline)
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, VoiSpacing.md)
-                    .background(VoiColor.court)
-                    .foregroundStyle(.white)
-                    .clipShape(RoundedRectangle(cornerRadius: VoiRadius.card, style: .continuous))
             }
-            .buttonStyle(.plain)
+            .voiProminentButton()
             .padding(VoiSpacing.lg)
             .accessibilityIdentifier(page < slides.count - 1 ? A11y.Onboarding.next : A11y.Onboarding.getStarted)
         }

@@ -26,7 +26,7 @@ struct CreateSessionView: View {
     @State private var shuttlecockCostVnd: Int
     @State private var pricingMode: PricingMode
     @State private var pricePerPlayerVnd: Int
-    @State private var skillLevel: SkillLevel
+    @State private var skillLevels: [SkillLevel]
     @State private var repeatsWeekly = false
     @State private var isSaving = false
     @State private var errorMessage: String?
@@ -48,8 +48,8 @@ struct CreateSessionView: View {
         let source = editing ?? duplicating
         let offset: TimeInterval = duplicating != nil ? 7 * 24 * 60 * 60 : 0
         let defaultStart = Date().addingTimeInterval(24 * 60 * 60)
-        _title = State(initialValue: source?.title ?? "Tuesday Night Badminton")
-        _venueName = State(initialValue: source?.venueName ?? "Ky Hoa Badminton")
+        _title = State(initialValue: source?.title ?? "")
+        _venueName = State(initialValue: source?.venueName ?? "")
         _venueId = State(initialValue: source?.venueId)
         _selectedVenue = State(initialValue: source?.venue)
         _startsAt = State(initialValue: (source?.startsAt ?? defaultStart).addingTimeInterval(offset))
@@ -58,7 +58,7 @@ struct CreateSessionView: View {
         _maxPlayers = State(initialValue: source?.maxPlayers ?? 8)
         _feeTotalVnd = State(initialValue: source?.feeTotalVnd ?? 240_000)
         _shuttlecockCostVnd = State(initialValue: source?.shuttlecockCostVnd ?? 60_000)
-        _skillLevel = State(initialValue: source?.skillLevel ?? .intermediate)
+        _skillLevels = State(initialValue: source?.skillLevels ?? [.tb])
         if let fixed = source?.fixedPricePerPlayerVnd {
             _pricingMode = State(initialValue: .fixed)
             _pricePerPlayerVnd = State(initialValue: fixed)
@@ -129,9 +129,15 @@ struct CreateSessionView: View {
                     .font(.footnote)
                     .foregroundStyle(VoiColor.muted)
             }
-            Picker("Level", selection: $skillLevel) {
-                ForEach(SkillLevel.allCases) { level in
-                    Text(level.label).tag(level)
+            NavigationLink {
+                SkillLevelsPickerView(selection: $skillLevels)
+            } label: {
+                HStack {
+                    Text("Level")
+                        .foregroundStyle(VoiColor.ink)
+                    Spacer()
+                    Text(SkillLevel.formatRange(skillLevels))
+                        .foregroundStyle(VoiColor.muted)
                 }
             }
         }
@@ -280,7 +286,7 @@ struct CreateSessionView: View {
                     maxPlayers: maxPlayers,
                     feeTotalVnd: pricingMode == .split ? feeTotalVnd : 0,
                     shuttlecockCostVnd: pricingMode == .split ? shuttlecockCostVnd : 0,
-                    skillLevel: skillLevel,
+                    skillLevels: SkillLevel.normalized(skillLevels),
                     fixedPricePerPlayerVnd: pricingMode == .fixed ? pricePerPlayerVnd : nil,
                     repeatsWeekly: repeatsWeekly,
                     imageUrls: imageUrls,
@@ -343,5 +349,50 @@ struct CreateSessionView: View {
         if !urls.isEmpty {
             imageUrls = urls
         }
+    }
+}
+
+private struct SkillLevelsPickerView: View {
+    @Binding var selection: [SkillLevel]
+
+    var body: some View {
+        List {
+            Section {
+                ForEach(SkillLevel.allCases) { level in
+                    Button {
+                        toggle(level)
+                    } label: {
+                        HStack {
+                            Text(LocalizedStringKey(level.label))
+                                .foregroundStyle(VoiColor.ink)
+                            Spacer()
+                            if selection.contains(level) {
+                                Image(systemName: "checkmark")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(VoiColor.court)
+                            }
+                        }
+                    }
+                }
+            } footer: {
+                Text("Select one or more skill levels")
+            }
+        }
+        .navigationTitle("Level")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func toggle(_ level: SkillLevel) {
+        if level == .open {
+            selection = [.open]
+            return
+        }
+        var next = selection.filter { $0 != .open }
+        if let index = next.firstIndex(of: level) {
+            next.remove(at: index)
+        } else {
+            next.append(level)
+        }
+        selection = SkillLevel.normalized(next)
     }
 }

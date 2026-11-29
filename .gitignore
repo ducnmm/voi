@@ -43,3 +43,6 @@ apps/web/playwright-report/
 # Local deployment/QA scratch
 scratch/
 .railway-config-pull-*/
+
+# UI Atlas generated screenshots & local review notes
+tools/ui-atlas/output/

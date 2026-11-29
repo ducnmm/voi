@@ -25,12 +25,7 @@ struct PaymentQRView: View {
                     .scaledToFit()
                     .frame(width: 220, height: 220)
                     .padding(VoiSpacing.lg)
-                    .background(VoiColor.surface)
-                    .clipShape(RoundedRectangle(cornerRadius: VoiRadius.prominent, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: VoiRadius.prominent, style: .continuous)
-                            .stroke(VoiColor.line, lineWidth: 1)
-                    )
+                    .background(Color.white, in: RoundedRectangle(cornerRadius: VoiRadius.prominent, style: .continuous))
                     .padding(.top, VoiSpacing.lg)
 
                 Text("Show this QR to the host so they can confirm your payment.")
@@ -46,12 +41,8 @@ struct PaymentQRView: View {
                     Text("I've paid")
                         .font(.headline)
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, VoiSpacing.md)
-                        .background(VoiColor.court)
-                        .foregroundStyle(.white)
-                        .clipShape(RoundedRectangle(cornerRadius: VoiRadius.control, style: .continuous))
                 }
-                .buttonStyle(.plain)
+                .voiProminentButton()
                 .accessibilityIdentifier(A11y.Payment.paid)
             }
             .padding(VoiSpacing.lg)

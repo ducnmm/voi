@@ -9,7 +9,8 @@ import { useResource } from "@/lib/use-resource";
 import type { SessionCard } from "@/lib/api-types";
 import { formatSessionTime, formatVnd } from "@/lib/format";
 import { Icon } from "@/components/icon";
-import { ErrorNote, Spinner } from "@/components/ui";
+import { Loading } from "@/components/loading";
+import { ErrorNote } from "@/components/ui";
 export default function MapPage() {
   return (
     <RequireAuth>
@@ -38,7 +39,7 @@ function MapBrowse() {
       {resource.error ? (
         <ErrorNote message={resource.error} />
       ) : resource.loading ? (
-        <Spinner />
+        <Loading />
       ) : !resource.data?.sessions.length ? (
         <Empty icon="map" title={t("Chưa có kèo trên bản đồ")}>
           {t("Kèo của nhóm sẽ xuất hiện ở đây.")}

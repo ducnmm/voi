@@ -96,18 +96,13 @@ struct InviteView: View {
                 if isLoading {
                     ProgressView()
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, VoiSpacing.md)
                 } else {
                     Text("Look up invite")
                         .font(.headline)
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, VoiSpacing.md)
-                        .background(VoiColor.court)
-                        .foregroundStyle(.white)
-                        .clipShape(RoundedRectangle(cornerRadius: VoiRadius.control, style: .continuous))
                 }
             }
-            .buttonStyle(.plain)
+            .voiProminentButton()
             .disabled(tokenInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isLoading)
             .accessibilityIdentifier(A11y.Invite.lookup)
         }
@@ -131,7 +126,7 @@ struct InviteView: View {
 
         HStack {
             CapsuleLabel(session.venueName, systemImage: "mappin.and.ellipse")
-            CapsuleLabel(session.skillLevel.label, systemImage: "figure.badminton")
+            CapsuleLabel(session.skillLabel, systemImage: "figure.badminton")
         }
 
         Label(timeRange(for: session), systemImage: "clock")
@@ -153,7 +148,6 @@ struct InviteView: View {
             if isJoining {
                 ProgressView()
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, VoiSpacing.md)
             } else {
                 Label(
                     joined ? "Joined" : "Join",
@@ -161,13 +155,9 @@ struct InviteView: View {
                 )
                 .font(.headline)
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, VoiSpacing.md)
-                .background(joined ? VoiColor.court : VoiColor.court.opacity(0.14))
-                .foregroundStyle(joined ? Color.white : VoiColor.court)
-                .clipShape(RoundedRectangle(cornerRadius: VoiRadius.control, style: .continuous))
             }
         }
-        .buttonStyle(.plain)
+        .voiProminentButton()
         .disabled(joined || isJoining || session.isCancelled)
         .padding(.top, VoiSpacing.sm)
         .accessibilityIdentifier(A11y.Invite.join)
@@ -199,7 +189,6 @@ struct InviteView: View {
             if isJoining {
                 ProgressView()
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, VoiSpacing.md)
             } else {
                 Label(
                     joinedGroup ? "Joined group" : "Join group",
@@ -207,13 +196,9 @@ struct InviteView: View {
                 )
                 .font(.headline)
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, VoiSpacing.md)
-                .background(joinedGroup ? VoiColor.court : VoiColor.court.opacity(0.14))
-                .foregroundStyle(joinedGroup ? Color.white : VoiColor.court)
-                .clipShape(RoundedRectangle(cornerRadius: VoiRadius.control, style: .continuous))
             }
         }
-        .buttonStyle(.plain)
+        .voiProminentButton()
         .disabled(joinedGroup || isJoining)
         .padding(.top, VoiSpacing.sm)
         .accessibilityIdentifier(A11y.Invite.joinGroup)

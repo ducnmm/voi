@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import GoogleSignIn
 import UserNotifications
 
@@ -15,6 +16,31 @@ struct VoiApp: App {
 
     init() {
         _ = UITestLaunch.bootstrap
+        Self.configureTabBarAppearance()
+    }
+
+    private static func configureTabBarAppearance() {
+        if #available(iOS 26.0, *) {
+            // Preserve native iOS 26+ Liquid Glass floating tab bar untouched.
+            return
+        }
+        let appearance = UITabBarAppearance()
+        appearance.configureWithDefaultBackground()
+        appearance.shadowColor = UIColor.separator.withAlphaComponent(0.18)
+
+        for itemAppearance in [
+            appearance.stackedLayoutAppearance,
+            appearance.inlineLayoutAppearance,
+            appearance.compactInlineLayoutAppearance,
+        ] {
+            itemAppearance.normal.badgePositionAdjustment = UIOffset(horizontal: 0, vertical: 8)
+            itemAppearance.selected.badgePositionAdjustment = UIOffset(horizontal: 0, vertical: 8)
+            itemAppearance.normal.titlePositionAdjustment = UIOffset(horizontal: 0, vertical: 8)
+            itemAppearance.selected.titlePositionAdjustment = UIOffset(horizontal: 0, vertical: 8)
+        }
+
+        UITabBar.appearance().standardAppearance = appearance
+        UITabBar.appearance().scrollEdgeAppearance = appearance
     }
 
     var body: some Scene {

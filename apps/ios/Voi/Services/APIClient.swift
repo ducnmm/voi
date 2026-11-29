@@ -23,6 +23,88 @@ final class APIClient: @unchecked Sendable {
         )
     }
 
+    func communityAreas() async throws -> CommunityAreasResponse {
+        try await send(
+            APIRequest<EmptyBody, CommunityAreasResponse>(
+                method: .get,
+                path: "community-listings/areas"
+            )
+        )
+    }
+
+    func communityListings(
+        areaCode: String? = nil,
+        district: String? = nil,
+        venueId: String? = nil,
+        date: String? = nil,
+        skill: SkillLevel? = nil,
+        cursor: String? = nil,
+        limit: Int = 20
+    ) async throws -> CommunityListingFeedResponse {
+        var items: [URLQueryItem] = [
+            URLQueryItem(name: "limit", value: String(limit)),
+            URLQueryItem(name: "timeZone", value: TimeZone.current.identifier)
+        ]
+        if let areaCode, !areaCode.isEmpty {
+            items.append(URLQueryItem(name: "areaCode", value: areaCode))
+        }
+        if let district, !district.isEmpty {
+            items.append(URLQueryItem(name: "district", value: district))
+        }
+        if let venueId, !venueId.isEmpty {
+            items.append(URLQueryItem(name: "venueId", value: venueId))
+        }
+        if let date, !date.isEmpty {
+            items.append(URLQueryItem(name: "date", value: date))
+        }
+        if let skill, skill != .open {
+            items.append(URLQueryItem(name: "skill", value: skill.rawValue))
+        }
+        if let cursor, !cursor.isEmpty {
+            items.append(URLQueryItem(name: "cursor", value: cursor))
+        }
+        return try await send(
+            APIRequest<EmptyBody, CommunityListingFeedResponse>(
+                method: .get,
+                path: "community-listings",
+                queryItems: items
+            )
+        )
+    }
+
+    func communityListingDetail(id: String) async throws -> CommunityListingDetailResponse {
+        try await send(
+            APIRequest<EmptyBody, CommunityListingDetailResponse>(
+                method: .get,
+                path: "community-listings/\(id)"
+            )
+        )
+    }
+
+    @discardableResult
+    func reportCommunityListing(
+        id: String,
+        request: CommunityReportRequest
+    ) async throws -> CommunityReportResponse {
+        try await send(
+            APIRequest(
+                method: .post,
+                path: "community-listings/\(id)/reports",
+                body: request
+            )
+        )
+    }
+
+    func trackCommunityEvent(id: String, type: String, contactType: String? = nil) async {
+        _ = try? await send(
+            APIRequest<CommunityEventRequest, OkResponse>(
+                method: .post,
+                path: "community-listings/\(id)/events",
+                body: CommunityEventRequest(type: type, contactType: contactType)
+            )
+        )
+    }
+
     func health() async throws -> HealthResponse {
         try await send(
             APIRequest<EmptyBody, HealthResponse>(

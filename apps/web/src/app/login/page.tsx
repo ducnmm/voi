@@ -5,8 +5,11 @@ import { LoginScreen } from "@/components/login-screen";
 import { useAuth } from "@/lib/auth";
 
 export default function LoginPage() {
-  const { user } = useAuth();
+  const { user, restoring } = useAuth();
   const router = useRouter();
-  useEffect(() => { if (user) router.replace("/"); }, [user, router]);
-  return user ? null : <LoginScreen />;
+  useEffect(() => {
+    if (user) router.replace("/");
+  }, [user, router]);
+  if (restoring || user) return null;
+  return <LoginScreen />;
 }

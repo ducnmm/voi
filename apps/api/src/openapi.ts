@@ -44,7 +44,17 @@ export const openApiDocument = {
       },
       SkillLevel: {
         type: "string",
-        enum: ["BEGINNER", "INTERMEDIATE", "ADVANCED", "OPEN"]
+        enum: [
+          "OPEN",
+          "NEWBIE",
+          "YEU",
+          "TBY",
+          "TB_MINUS",
+          "TB",
+          "TB_PLUS",
+          "TBK",
+          "KHA"
+        ]
       },
       RsvpStatus: {
         type: "string",

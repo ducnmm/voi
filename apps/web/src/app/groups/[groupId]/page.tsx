@@ -12,7 +12,8 @@ import { formatSessionTime } from "@/lib/format";
 import { RequireAuth } from "@/components/require-auth";
 import { Title, Avatar, Empty } from "@/components/primitives";
 import { Icon } from "@/components/icon";
-import { ErrorNote, Spinner } from "@/components/ui";
+import { Loading } from "@/components/loading";
+import { ErrorNote } from "@/components/ui";
 export default function GroupPage() {
   return (
     <RequireAuth>
@@ -33,7 +34,7 @@ function Group() {
     return resource.error ? (
       <ErrorNote message={resource.error} />
     ) : (
-      <Spinner />
+      <Loading />
     );
   const { group } = resource.data;
   return (
@@ -113,7 +114,11 @@ function Group() {
                 }
               }}
             >
-              {inviteBusy ? t("Đang tạo…") : t("Tạo link mời")}
+              {inviteBusy ? (
+                <Loading variant="inline" label={t("Đang tạo…")} />
+              ) : (
+                t("Tạo link mời")
+              )}
             </button>
           )}
           {resource.error && <ErrorNote message={resource.error} />}
