@@ -113,6 +113,16 @@ def check_payload(payload, config):
             skill_levels = listing.get("skillLevels")
             if not isinstance(skill_levels, list) or not skill_levels or not all(s in VALID_SKILL_LEVELS for s in skill_levels):
                 raise ValueError(f"Item {index}: skillLevels must be a non-empty list of valid VN skill codes")
+            image_urls = listing.get("imageUrls")
+            if image_urls is not None:
+                if not isinstance(image_urls, list) or len(image_urls) > 4:
+                    raise ValueError(f"Item {index}: imageUrls must be a list of at most 4 HTTPS URLs")
+                for img in image_urls:
+                    if not isinstance(img, str) or not 1 <= len(img) <= 2000:
+                        raise ValueError(f"Item {index}: imageUrls entries must be non-empty HTTPS URLs")
+                    parsed_img = urllib.parse.urlsplit(img)
+                    if parsed_img.scheme != "https" or not parsed_img.hostname or parsed_img.username or parsed_img.password:
+                        raise ValueError(f"Item {index}: imageUrls must contain valid HTTPS URLs without credentials")
     if len(json.dumps(payload, ensure_ascii=False).encode()) > 1024 * 1024:
         raise ValueError("Payload exceeds API's 1 MiB limit")
 

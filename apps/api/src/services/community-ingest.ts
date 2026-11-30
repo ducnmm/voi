@@ -26,6 +26,8 @@ import {
   normalizeMapsUrl,
   resolveOrCreateCommunityVenue,
 } from "./venue-catalog.js";
+import { ingestCommunityImages } from "./community-images.js";
+import { env } from "../config/env.js";
 
 type Db = Prisma.TransactionClient;
 
@@ -89,6 +91,7 @@ function canonicalSnapshotHash(
     | "requestedPlayers"
     | "organizerName"
     | "hostPhone"
+    | "imageUrls"
     | "sourceStatus"
     | "sourceUrl"
   >
@@ -105,6 +108,7 @@ function canonicalSnapshotHash(
     requestedPlayers: row.requestedPlayers,
     organizerName: row.organizerName,
     hostPhone: row.hostPhone,
+    imageUrls: row.imageUrls,
     sourceStatus: row.sourceStatus,
     sourceUrl: row.sourceUrl,
   });
@@ -114,7 +118,8 @@ async function applyItem(
   db: Db,
   raw: unknown,
   base: CommunityItemResult,
-  dryRun: boolean
+  dryRun: boolean,
+  persistedImageUrls?: string[]
 ): Promise<CommunityItemResult> {
   const parsed = CommunityIngestItemSchema.safeParse(raw);
   if (!parsed.success) {
@@ -315,6 +320,13 @@ async function applyItem(
     ? new Date(item.sourceUpdatedAt)
     : existing?.sourceUpdatedAt ?? null;
 
+  const imageUrls =
+    persistedImageUrls !== undefined
+      ? persistedImageUrls
+      : snapshot.imageUrls !== undefined
+        ? snapshot.imageUrls
+        : (existing?.imageUrls ?? []);
+
   const next: CommunityListing = {
     id: existing?.id ?? randomUUID(),
     platform: source.platform,
@@ -332,6 +344,7 @@ async function applyItem(
     requestedPlayers: snapshot.requestedPlayers ?? null,
     organizerName: snapshot.organizerName ?? null,
     hostPhone: normalizedPhone,
+    imageUrls,
     sourcePostedAt,
     sourceUpdatedAt,
     observedAt,
@@ -387,6 +400,7 @@ async function applyItem(
       requestedPlayers: next.requestedPlayers,
       organizerName: next.organizerName,
       hostPhone: next.hostPhone,
+      imageUrls: next.imageUrls,
       sourcePostedAt: next.sourcePostedAt,
       sourceUpdatedAt: next.sourceUpdatedAt,
       observedAt: next.observedAt,
@@ -417,7 +431,8 @@ async function applyItem(
 
 export async function ingestCommunityBatch(
   client: IntegrationClient,
-  batch: CommunityBatchInput
+  batch: CommunityBatchInput,
+  mediaOrigin = env.PUBLIC_API_URL ?? `http://localhost:${env.API_PORT}`
 ): Promise<CommunityItemResult[]> {
   const results: CommunityItemResult[] = [];
   for (const [index, raw] of batch.items.entries()) {
@@ -430,6 +445,22 @@ export async function ingestCommunityBatch(
     const base = resultBase(index, operationId);
     const payloadHash = communityPayloadHash(raw);
     try {
+      // Download external post images outside the DB transaction so slow CDNs never hold locks.
+      let persistedImageUrls: string[] | undefined;
+      if (!batch.dryRun) {
+        const preParsed = CommunityIngestItemSchema.safeParse(raw);
+        if (
+          preParsed.success &&
+          preParsed.data.action === "UPSERT" &&
+          preParsed.data.listing.imageUrls !== undefined
+        ) {
+          persistedImageUrls = await ingestCommunityImages(
+            preParsed.data.listing.imageUrls,
+            mediaOrigin
+          );
+        }
+      }
+
       const result = await prisma.$transaction(
         async (tx) => {
           if (operationId) {
@@ -460,7 +491,7 @@ export async function ingestCommunityBatch(
               };
             }
           }
-          const applied = await applyItem(tx, raw, base, batch.dryRun);
+          const applied = await applyItem(tx, raw, base, batch.dryRun, persistedImageUrls);
           if (!batch.dryRun && operationId) {
             await tx.communityIngestOperation.create({
               data: {

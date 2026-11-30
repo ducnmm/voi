@@ -183,6 +183,7 @@ export function SessionView({ sessionId }: { sessionId: string }) {
           <PhotoGallery
             images={session.imageUrls}
             title={session.title || session.venueName}
+            fallbackSeed={session.venueId ?? session.venueName}
           />
           <section className="card stack">
             <div className="row">

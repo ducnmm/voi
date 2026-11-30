@@ -68,6 +68,7 @@ struct VenueDTO: Codable, Identifiable, Hashable {
     let latitude: Double?
     let longitude: Double?
     let mapsUrl: String
+    var imageUrl: String? = nil
     let locationVerified: Bool
     let status: String
 }
@@ -109,6 +110,7 @@ struct CommunityListingDTO: Codable, Identifiable, Hashable {
     let requestedPlayers: Int?
     let organizerName: String?
     let hostPhone: String?
+    var imageUrls: [String]? = nil
     let source: CommunitySourceDTO
     let sourceUrl: String
     let sourcePostedAt: String?

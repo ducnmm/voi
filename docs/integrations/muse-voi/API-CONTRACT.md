@@ -48,11 +48,12 @@ Content-Type: application/json
    - `hostPhone`: **chỉ cần 1 số điện thoại chuẩn** (ví dụ `"0909123456"`, chấp nhận `+84...` hoặc dấu chấm/cách vì BE sẽ chuẩn hóa về `0xxxxxxxxx`). App Voi tự tạo cả 2 nút **Gọi điện (`tel:`)** và **Nhắn Zalo (`https://zalo.me/...`)** từ số này. Nếu bài không có SĐT → `null`.
    - `organizerName`: tên chủ kèo để tham chiếu hiển thị (`null` nếu không rõ).
 
-5. **Chi phí, số slot & mô tả (tùy chọn):**
+5. **Chi phí, số slot, mô tả & ảnh bài đăng (tùy chọn):**
    - `feeVnd`: số nguyên VND (ví dụ `75000`), hoặc `null` nếu bài ghi nam/nữ khác nhau / chia sân / không ghi → App tự hiển thị **"Thương lượng"**.
    - `requestedPlayers`: số lượng slot tuyển (`null` nếu không rõ).
    - `description`: mô tả ngắn gọn (tối đa 2.000 ký tự, `null` nếu không cần).
    - `title`: tùy chọn (nếu để `null`, Voi tự ghép `"{Tên sân} · {Trình độ}"`).
+   - `imageUrls`: tùy chọn, tối đa **4 URL ảnh HTTPS** từ bài gốc Facebook khi bài có **ảnh sân hoặc ảnh đánh cầu thật**. Bỏ qua ảnh mã QR chuyển khoản, ảnh meme, ảnh chỉ có chữ. Voi API sẽ tự tải ảnh về lưu vĩnh viễn tại `/app/uploads` (không sợ link CDN Facebook hết hạn). Nếu bài không có ảnh phù hợp thì **bỏ qua field này** (hoặc gửi `[]`) — App sẽ tự fallback theo 3 tầng: ảnh bài đăng → ảnh sân chuẩn (`Venue.imageUrl`) → ảnh bìa sân mặc định.
 
 ## 4. Payload mẫu (v3)
 
@@ -84,6 +85,9 @@ Content-Type: application/json
         "requestedPlayers": 3,
         "organizerName": "Minh Tuấn",
         "hostPhone": "0909123456",
+        "imageUrls": [
+          "https://scontent.fsgn5-1.fna.fbcdn.net/v/t39.30808-6/court-photo.jpg"
+        ],
         "sourceStatus": "RECRUITING"
       }
     }

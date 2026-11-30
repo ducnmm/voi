@@ -97,6 +97,7 @@ export function presentVenue(venue: VenueWithRefs, now = new Date()): VenueDTO {
     latitude: valid ? venue.latitude : null,
     longitude: valid ? venue.longitude : null,
     mapsUrl,
+    imageUrl: venue.imageUrl ?? null,
     locationVerified: valid,
     status: venue.status,
   };
@@ -184,6 +185,7 @@ export async function resolveOrCreateCommunityVenue(
         areaCode,
         area,
         status: "UNVERIFIED",
+        imageUrl: null,
         latitude: null,
         longitude: null,
         locationSource: null,

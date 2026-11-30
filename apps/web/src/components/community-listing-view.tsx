@@ -6,10 +6,12 @@ import { ApiError, publicRequest } from "@/lib/api-client";
 import {
   communityDate,
   communityFee,
+  communityLocationText,
   communitySkillSummary,
   communitySourceHref,
   communityStatusLabels,
   communityTime,
+  listingImageUrls,
   phoneTelHref,
   phoneZaloHref,
 } from "@/lib/community-listings";
@@ -19,6 +21,7 @@ import { validVenueCoordinate, venueMapsHref } from "@/lib/normalization";
 import { Dialog } from "./dialog";
 import { Icon } from "./icon";
 import { Loading } from "./loading";
+import { PhotoGallery } from "./photo-gallery";
 import { Empty } from "./primitives";
 import { Select } from "./select";
 
@@ -98,9 +101,8 @@ function ListingContent({ listing }: { listing: CommunityListingDTO }) {
   const zaloHref = phoneZaloHref(listing.hostPhone);
   const active = listing.effectiveStatus === "OPEN";
   const venue = listing.venue;
-  const areaLine = [venue.district, venue.areaLabel ?? venue.areaCode]
-    .filter(Boolean)
-    .join(", ");
+  const locationText = communityLocationText(venue);
+  const photos = listingImageUrls(listing);
   const mapsHref = venueMapsHref(venue, venue.name, venue.address, venue.areaLabel);
   const statusClass =
     listing.effectiveStatus === "OPEN"
@@ -115,6 +117,11 @@ function ListingContent({ listing }: { listing: CommunityListingDTO }) {
     <article className="community-detail">
       <div className="community-detail-grid">
         <div className="stack">
+          <PhotoGallery
+            images={photos}
+            title={venue.name || listing.title}
+            fallbackSeed={venue.id}
+          />
           <section className="card community-detail-hero">
             <div className="community-card-top">
               <span className="community-source-pill">
@@ -176,8 +183,7 @@ function ListingContent({ listing }: { listing: CommunityListingDTO }) {
                   </dt>
                   <dd>
                     {venue.name}
-                    {venue.address && <span>{venue.address}</span>}
-                    {areaLine && <small>{areaLine}</small>}
+                    {locationText && <span>{locationText}</span>}
                   </dd>
                 </div>
                 {mapsHref && (
@@ -212,11 +218,6 @@ function ListingContent({ listing }: { listing: CommunityListingDTO }) {
                 ])}
               </p>
             )}
-            <p>
-              {t("Kiểm tra gần nhất {0}", [
-                communityDate(listing.lastVerifiedAt, listing.timeZone, locale, true),
-              ])}
-            </p>
             <button
               className="btn-destructive-text"
               ref={reportTrigger}

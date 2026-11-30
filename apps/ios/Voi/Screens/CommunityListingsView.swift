@@ -1,6 +1,26 @@
 import SwiftUI
 import MapKit
 
+// MARK: - Deterministic Tier 2 Court Cover Asset (shared hash with Web)
+
+enum CourtCoverAsset {
+    static let count = 4
+
+    static func index(for seed: String?) -> Int {
+        guard let seed, !seed.isEmpty else { return 1 }
+        var hash: UInt32 = 2166136261
+        for byte in seed.utf8 {
+            hash ^= UInt32(byte)
+            hash = hash &* 16777619
+        }
+        return Int(hash % UInt32(count)) + 1
+    }
+
+    static func name(for seed: String?) -> String {
+        "CourtCover\(index(for: seed))"
+    }
+}
+
 // MARK: - Formatting & safe link helpers
 
 extension CommunityListingDTO {
@@ -18,6 +38,46 @@ extension CommunityListingDTO {
             .compactMap { $0 }
             .filter { !$0.isEmpty }
         return parts.isEmpty ? nil : parts.joined(separator: ", ")
+    }
+
+    /// Deduplicated single-string location (avoids repeating district/city already inside address).
+    var displayLocation: String? {
+        let rawAddr = venue.address?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let lowerAddr = rawAddr.lowercased()
+        let areaText = venue.areaLabel ?? venue.areaCode ?? ""
+        var parts: [String] = []
+        if !rawAddr.isEmpty { parts.append(rawAddr) }
+        if let district = venue.district, !district.isEmpty,
+           !lowerAddr.contains(district.lowercased()) {
+            parts.append(district)
+        }
+        let hasCity =
+            lowerAddr.contains("tp.hcm") ||
+            lowerAddr.contains("hồ chí minh") ||
+            lowerAddr.contains("hà nội") ||
+            lowerAddr.contains("đà nẵng") ||
+            (!areaText.isEmpty && lowerAddr.contains(areaText.lowercased()))
+        if !areaText.isEmpty && !hasCity && !parts.contains(areaText) {
+            parts.append(areaText)
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
+    /// Tier 0 (post photos) → Tier 1 (venue photo); empty falls back to Tier 2 court asset.
+    var resolvedImageURLs: [URL] {
+        let raw: [String]
+        if let list = imageUrls, !list.isEmpty {
+            raw = list
+        } else if let venueImg = venue.imageUrl, !venueImg.isEmpty {
+            raw = [venueImg]
+        } else {
+            raw = []
+        }
+        return raw.compactMap { URL(string: $0) }
+    }
+
+    var coverImageURL: URL? {
+        resolvedImageURLs.first
     }
 
     var isOpen: Bool { effectiveStatus == "OPEN" }
@@ -272,97 +332,128 @@ struct CommunityListingCard: View {
     let listing: CommunityListingDTO
 
     var body: some View {
-        VStack(alignment: .leading, spacing: VoiSpacing.md) {
-            HStack(spacing: VoiSpacing.sm) {
-                Label(listing.source.name, systemImage: "globe")
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(VoiColor.muted)
-                    .lineLimit(1)
+        let photos = listing.resolvedImageURLs
+        let status = listing.statusDisplay
 
-                Spacer()
+        VStack(alignment: .leading, spacing: 0) {
+            ZStack {
+                SessionCoverImage(url: photos.first, fallbackSeed: listing.venue.id)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 164)
+                    .clipped()
 
-                let status = listing.statusDisplay
-                Text(status.text)
-                    .font(.caption2.weight(.bold))
-                    .foregroundStyle(status.color)
-                    .padding(.horizontal, VoiSpacing.sm)
-                    .padding(.vertical, 3)
-                    .background(status.color.opacity(0.14), in: Capsule())
-            }
+                LinearGradient(
+                    colors: [
+                        Color.black.opacity(0.42),
+                        Color.clear,
+                        Color.black.opacity(0.18),
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
 
-            VStack(alignment: .leading, spacing: VoiSpacing.xs) {
-                Text(listing.displayHeadline)
-                    .font(.title3.bold())
-                    .foregroundStyle(VoiColor.ink)
-                    .multilineTextAlignment(.leading)
+                VStack {
+                    HStack(spacing: VoiSpacing.sm) {
+                        Label(listing.source.name, systemImage: "globe")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(.white)
+                            .lineLimit(1)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background(.black.opacity(0.45), in: Capsule())
 
-                if let organizer = listing.organizerName, !organizer.isEmpty {
-                    Text(String(format: NSLocalizedString("Host: %@", comment: "community organizer"), organizer))
-                        .font(.subheadline)
-                        .foregroundStyle(VoiColor.muted)
+                        Spacer(minLength: 6)
+
+                        Text(status.text)
+                            .font(.caption2.weight(.bold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background(status.color.opacity(0.92), in: Capsule())
+                    }
+                    Spacer()
+                    if photos.count > 1 {
+                        HStack {
+                            Spacer()
+                            Label("\(photos.count)", systemImage: "photo.on.rectangle.angled")
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 4)
+                                .background(.black.opacity(0.5), in: Capsule())
+                        }
+                    }
                 }
+                .padding(12)
             }
+            .frame(height: 164)
 
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: VoiSpacing.sm) {
-                    CapsuleLabel(listing.timeLabel, systemImage: "clock")
-                    CapsuleLabel(listing.dateLabel, systemImage: "calendar")
+            VStack(alignment: .leading, spacing: VoiSpacing.md) {
+                VStack(alignment: .leading, spacing: VoiSpacing.xs) {
+                    Text(listing.displayHeadline)
+                        .font(.title3.bold())
+                        .foregroundStyle(VoiColor.ink)
+                        .multilineTextAlignment(.leading)
+
+                    if let organizer = listing.organizerName, !organizer.isEmpty {
+                        Text(String(format: NSLocalizedString("Host: %@", comment: "community organizer"), organizer))
+                            .font(.subheadline)
+                            .foregroundStyle(VoiColor.muted)
+                    }
+                }
+
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 6) {
+                        CapsuleLabel(listing.timeLabel, systemImage: "clock")
+                        CapsuleLabel(listing.dateLabel, systemImage: "calendar")
+                    }
                     CapsuleLabel(listing.skillLabel, systemImage: "figure.badminton")
                 }
-            }
 
-            if let location = listing.displayAddress ?? listing.displayArea {
-                HStack(alignment: .top, spacing: VoiSpacing.xs) {
-                    Image(systemName: "mappin.and.ellipse")
-                        .font(.subheadline)
-                        .foregroundStyle(VoiColor.muted)
-                    Text(
-                        [listing.displayAddress, listing.displayArea]
-                            .compactMap { $0 }
-                            .filter { !$0.isEmpty }
-                            .reduce(into: [String]()) { acc, part in
-                                if !acc.contains(part) { acc.append(part) }
-                            }
-                            .joined(separator: " · ")
-                    )
-                    .font(.subheadline)
-                    .foregroundStyle(VoiColor.muted)
-                    .lineLimit(2)
+                if let location = listing.displayLocation {
+                    HStack(alignment: .top, spacing: VoiSpacing.xs) {
+                        Image(systemName: "mappin.and.ellipse")
+                            .font(.subheadline)
+                            .foregroundStyle(VoiColor.muted)
+                        Text(location)
+                            .font(.subheadline)
+                            .foregroundStyle(VoiColor.muted)
+                            .lineLimit(2)
+                    }
+                    .accessibilityLabel(location)
                 }
-                .accessibilityLabel(location)
-            }
 
-            Divider()
+                Divider()
 
-            HStack {
-                Text(listing.feeLabel)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(VoiColor.ink)
+                HStack {
+                    Text(listing.feeLabel)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(VoiColor.ink)
 
-                Spacer()
+                    Spacer()
 
-                if let count = listing.requestedPlayers {
-                    Label(
-                        String(format: NSLocalizedString("Looking for %lld", comment: "community slots"), count),
-                        systemImage: "person.2"
-                    )
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(VoiColor.court)
-                } else {
-                    Text(listing.verifiedRelativeTime)
+                    if let count = listing.requestedPlayers {
+                        Label(
+                            String(format: NSLocalizedString("Looking for %lld", comment: "community slots"), count),
+                            systemImage: "person.2"
+                        )
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(VoiColor.court)
+                    }
+                }
+
+                if listing.stale {
+                    Label("Not recently verified", systemImage: "clock.badge.exclamationmark")
                         .font(.caption)
-                        .foregroundStyle(VoiColor.muted)
+                        .foregroundStyle(VoiColor.accent)
                 }
             }
-
-            if listing.stale {
-                Label("Not recently verified", systemImage: "clock.badge.exclamationmark")
-                    .font(.caption)
-                    .foregroundStyle(VoiColor.accent)
-            }
+            .padding(VoiSpacing.lg)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .voiCard()
+        .background(VoiColor.surface, in: RoundedRectangle(cornerRadius: VoiRadius.card, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: VoiRadius.card, style: .continuous))
+        .shadow(color: .black.opacity(0.06), radius: 12, x: 0, y: 3)
         .contentShape(RoundedRectangle(cornerRadius: VoiRadius.card, style: .continuous))
     }
 }
@@ -384,6 +475,7 @@ struct CommunityListingDetailView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: VoiSpacing.lg) {
+                coverBanner
                 headerCard
                 if listing.stale {
                     staleBanner
@@ -409,6 +501,30 @@ struct CommunityListingDetailView: View {
         }
         .sheet(isPresented: $showingReport) {
             CommunityReportSheet(listingId: listing.id)
+        }
+    }
+
+    @ViewBuilder
+    private var coverBanner: some View {
+        let photos = listing.resolvedImageURLs
+        if photos.count > 1 {
+            TabView {
+                ForEach(photos, id: \.absoluteString) { url in
+                    SessionCoverImage(url: url, fallbackSeed: listing.venue.id)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 220)
+                        .clipped()
+                }
+            }
+            .tabViewStyle(.page(indexDisplayMode: .automatic))
+            .frame(height: 220)
+            .clipShape(RoundedRectangle(cornerRadius: VoiRadius.card, style: .continuous))
+        } else {
+            SessionCoverImage(url: photos.first, fallbackSeed: listing.venue.id)
+                .frame(maxWidth: .infinity)
+                .frame(height: 210)
+                .clipped()
+                .clipShape(RoundedRectangle(cornerRadius: VoiRadius.card, style: .continuous))
         }
     }
 
@@ -469,13 +585,8 @@ struct CommunityListingDetailView: View {
                     Text(listing.displayHeadline)
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(VoiColor.ink)
-                    if let address = listing.displayAddress {
-                        Text(address)
-                            .font(.footnote)
-                            .foregroundStyle(VoiColor.muted)
-                    }
-                    if let area = listing.displayArea {
-                        Text(area)
+                    if let location = listing.displayLocation {
+                        Text(location)
                             .font(.footnote)
                             .foregroundStyle(VoiColor.muted)
                     }
@@ -612,9 +723,6 @@ struct CommunityListingDetailView: View {
                 .foregroundStyle(VoiColor.ink)
             Text(listing.source.name)
                 .font(.subheadline)
-                .foregroundStyle(VoiColor.muted)
-            Text(String(format: NSLocalizedString("Last verified %@", comment: ""), listing.verifiedRelativeTime))
-                .font(.footnote)
                 .foregroundStyle(VoiColor.muted)
             Button("Report wrong info or request removal", role: .destructive) {
                 showingReport = true

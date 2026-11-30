@@ -493,6 +493,7 @@ model CommunityListing {
   requestedPlayers  Int?                       @map("requested_players")
   organizerName     String?                    @map("organizer_name")
   hostPhone         String?                    @map("host_phone")
+  imageUrls         String[]                   @default([]) @map("image_urls")
   sourcePostedAt    DateTime?                  @map("source_posted_at")
   sourceUpdatedAt   DateTime?                  @map("source_updated_at")
   observedAt        DateTime                   @map("observed_at")
@@ -569,6 +570,7 @@ model Venue {
   areaCode           String?            @map("area_code")
   area               CommunityArea?     @relation(fields: [areaCode], references: [code], onDelete: SetNull)
   status             String             @default("UNVERIFIED")
+  imageUrl           String?            @map("image_url")
   latitude           Float?
   longitude          Float?
   locationSource     String?            @map("location_source")

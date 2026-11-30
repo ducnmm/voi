@@ -39,7 +39,13 @@ function Invite() {
         subtitle={invite.group?.name}
       />
       <div className="card" style={{ padding: 0, overflow: "hidden" }}>
-        {invite.session && <Cover images={invite.session.imageUrls} />}
+        {invite.session && (
+          <Cover
+            images={invite.session.imageUrls}
+            title={invite.session.title ?? invite.session.venueName}
+            fallbackSeed={invite.session.venueId ?? invite.session.venueName}
+          />
+        )}
         <div className="stack" style={{ padding: 24 }}>
           <h2>
             {invite.session?.title ||

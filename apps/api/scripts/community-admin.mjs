@@ -11,7 +11,7 @@ const { values: args, positionals } = parseArgs({
   allowPositionals: true,
   options: Object.fromEntries([
     "actor", "id", "client", "source", "name", "code", "label", "file", "out", "days", "reason", "status",
-    "address", "district", "area", "lat", "lng",
+    "address", "district", "area", "lat", "lng", "image",
   ].map((name) => [name, { type: "string" }])),
 });
 const command = positionals[0] ?? "help";
@@ -194,6 +194,13 @@ try {
     if ((lat !== undefined) !== (lng !== undefined) || (lat !== undefined && (!Number.isFinite(lat) || !Number.isFinite(lng)))) {
       throw new Error("Provide both valid --lat and --lng");
     }
+    let storedImageUrl;
+    if (args.image) {
+      const { downloadAndPersistImage } = await import("../dist/services/community-images.js");
+      const baseOrigin = process.env.PUBLIC_API_URL ?? `http://localhost:${process.env.API_PORT ?? "43187"}`;
+      storedImageUrl = await downloadAndPersistImage(args.image, "venue", baseOrigin);
+      if (!storedImageUrl) throw new Error("Failed to download/validate venue image URL");
+    }
     const now = new Date();
     info(await prisma.$transaction(async (tx) => {
       const venue = await tx.venue.update({
@@ -205,6 +212,7 @@ try {
           ...(args.address ? { address: args.address.trim() } : {}),
           ...(args.district ? { district: args.district.trim() } : {}),
           ...(args.area ? { areaCode: args.area.trim() } : {}),
+          ...(storedImageUrl ? { imageUrl: storedImageUrl } : {}),
           ...(lat !== undefined && lng !== undefined ? {
             latitude: lat,
             longitude: lng,
@@ -213,7 +221,7 @@ try {
           } : {}),
         },
       });
-      await audit(tx, command, "venue", id, { district: venue.district, areaCode: venue.areaCode });
+      await audit(tx, command, "venue", id, { district: venue.district, areaCode: venue.areaCode, hasImage: Boolean(venue.imageUrl) });
       return venue;
     }));
   } else if (command === "retention") {

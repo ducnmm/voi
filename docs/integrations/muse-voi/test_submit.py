@@ -71,6 +71,25 @@ class PreflightTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 client.check_payload(payload, self.config)
 
+    def test_optional_image_urls_validation(self):
+        self.payload["items"][0]["listing"]["imageUrls"] = [
+            "https://scontent.example.com/court-1.jpg",
+            "https://scontent.example.com/court-2.jpg",
+        ]
+        client.check_payload(self.payload, self.config)
+
+        too_many = copy.deepcopy(self.payload)
+        too_many["items"][0]["listing"]["imageUrls"] = [
+            f"https://scontent.example.com/{i}.jpg" for i in range(5)
+        ]
+        with self.assertRaisesRegex(ValueError, "imageUrls"):
+            client.check_payload(too_many, self.config)
+
+        insecure = copy.deepcopy(self.payload)
+        insecure["items"][0]["listing"]["imageUrls"] = ["http://insecure.example.com/a.jpg"]
+        with self.assertRaisesRegex(ValueError, "imageUrls"):
+            client.check_payload(insecure, self.config)
+
 
 if __name__ == "__main__":
     unittest.main()

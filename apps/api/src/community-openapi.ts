@@ -74,6 +74,7 @@ const listingProperties = {
   requestedPlayers: nullableInt,
   organizerName: nullableString,
   hostPhone: nullableString,
+  imageUrls: { type: "array", maxItems: 4, items: { type: "string", format: "uri" } },
   source: object({
     id: string,
     name: string,
@@ -101,6 +102,7 @@ export const communityOpenApiSchemas = {
     latitude: { type: ["number", "null"] },
     longitude: { type: ["number", "null"] },
     mapsUrl: { type: "string", format: "uri" },
+    imageUrl: nullableString,
     locationVerified: { type: "boolean" },
     status: string,
   }),

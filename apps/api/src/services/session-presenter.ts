@@ -135,7 +135,12 @@ function presentSessionCore(session: {
     feePerPlayerVnd: session.feePerPlayerVnd,
     venueLat: session.venue?presentVenue(session.venue).latitude:session.venueLat,
     venueLng: session.venue?presentVenue(session.venue).longitude:session.venueLng,
-    imageUrls: session.imageUrls,
+    imageUrls:
+      session.imageUrls.length > 0
+        ? session.imageUrls
+        : session.venue?.imageUrl
+          ? [session.venue.imageUrl]
+          : [],
     status: session.status,
     createdAt: session.createdAt.toISOString(),
     updatedAt: session.updatedAt.toISOString(),

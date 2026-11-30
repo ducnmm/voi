@@ -3,9 +3,12 @@ import assert from "node:assert/strict";
 import {
   communityDate,
   communityFee,
+  communityLocationText,
   communitySkillSummary,
   communitySourceHref,
   communityTime,
+  courtCoverUrl,
+  listingImageUrls,
   phoneTelHref,
   phoneZaloHref,
 } from "../src/lib/community-listings.ts";
@@ -42,4 +45,50 @@ test("date and time use the source timezone across midnight", () => {
   assert.match(communityDate(listing.startsAt, listing.timeZone, "en-GB"), /11 Nov 2026/);
   assert.equal(communityTime(listing, "en-GB", t), "00:30 – 02:00");
   assert.equal(communityTime({ ...listing, endsAt: null }, "en-GB", t), "Từ 00:30");
+});
+
+test("courtCoverUrl maps seeds deterministically to 1..4 matching iOS CourtCoverAsset", () => {
+  assert.equal(courtCoverUrl(null), "/courts/court-1.jpg");
+  assert.equal(courtCoverUrl(""), "/courts/court-1.jpg");
+  assert.equal(courtCoverUrl("cmx2uiph9008bpr015mh60hfh"), "/courts/court-2.jpg");
+  assert.equal(courtCoverUrl("cmx31tsgj00dvpr01xo8ml6hl"), "/courts/court-1.jpg");
+  assert.equal(courtCoverUrl("venue-draft-106e5297866487d0"), "/courts/court-4.jpg");
+});
+
+test("listingImageUrls resolves Tier 0 post photos then Tier 1 venue photo then empty", () => {
+  assert.deepEqual(
+    listingImageUrls({
+      imageUrls: ["https://api.example/uploads/a.jpg"],
+      venue: { imageUrl: "https://api.example/uploads/venue.jpg" },
+    }),
+    ["https://api.example/uploads/a.jpg"]
+  );
+  assert.deepEqual(
+    listingImageUrls({
+      imageUrls: [],
+      venue: { imageUrl: "https://api.example/uploads/venue.jpg" },
+    }),
+    ["https://api.example/uploads/venue.jpg"]
+  );
+  assert.deepEqual(listingImageUrls({ imageUrls: [], venue: { imageUrl: null } }), []);
+  assert.deepEqual(listingImageUrls({ venue: {} }), []);
+});
+
+test("communityLocationText avoids repeating district and city already inside address", () => {
+  assert.equal(
+    communityLocationText({
+      address: "120 Định Công, Hà Nội",
+      district: "Hoàng Mai",
+      areaLabel: "Hà Nội",
+    }),
+    "120 Định Công, Hà Nội · Hoàng Mai"
+  );
+  assert.equal(
+    communityLocationText({
+      address: "86/2 Đình Phong Phú, TP. Thủ Đức",
+      district: "Thủ Đức",
+      areaLabel: "TP. Hồ Chí Minh",
+    }),
+    "86/2 Đình Phong Phú, TP. Thủ Đức · TP. Hồ Chí Minh"
+  );
 });

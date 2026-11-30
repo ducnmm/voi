@@ -1,5 +1,6 @@
 "use client";
 import { SKILL_LEVEL_LABELS } from "@voi/shared";
+import { courtCoverUrl } from "@/lib/community-listings";
 import { mediaSource } from "@/lib/media";
 import { useState } from "react";
 import type { ReactNode } from "react";
@@ -59,19 +60,32 @@ export const skillLabels: Record<string, string> = SKILL_LEVEL_LABELS;
 export function Cover({
   images = [],
   title = "Sân cầu lông",
+  fallbackSeed,
 }: {
   images?: string[];
   title?: string;
+  fallbackSeed?: string | null;
 }) {
   const [broken, setBroken] = useState<string | null>(null);
+  const [fallbackBroken, setFallbackBroken] = useState(false);
+  const primary = images.length && broken !== images[0] ? mediaSource(images[0]!) : null;
+  const fallback = courtCoverUrl(fallbackSeed ?? title);
   return (
     <div className="cover">
-      {images.length && broken !== images[0] ? (
+      {primary ? (
         <img
-          src={mediaSource(images[0]!)}
+          src={primary}
           alt={title}
           onError={() => {
             setBroken(images[0] ?? null);
+          }}
+        />
+      ) : !fallbackBroken ? (
+        <img
+          src={fallback}
+          alt={title}
+          onError={() => {
+            setFallbackBroken(true);
           }}
         />
       ) : (

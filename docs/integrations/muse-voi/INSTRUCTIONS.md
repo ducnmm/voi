@@ -34,7 +34,10 @@ Catalog trả về:
 5. **Chi phí (`feeVnd`):**
    - Có 1 mức giá rõ/người → gửi số VND (ví dụ `75000`).
    - Chia sân/nam nữ khác nhau/không ghi → gửi `null` (app hiển thị **"Thương lượng"**).
-6. **Không cần gửi `rawText`, `evidence`, `contacts`, `feeBasis`, `scheduleKind`, `skillProposal` nữa.**
+6. **Ảnh bài đăng (`imageUrls`, tùy chọn):**
+   - Nếu bài gốc Facebook có **ảnh sân hoặc ảnh đánh cầu thật**, gửi tối đa **4 URL HTTPS** trong `listing.imageUrls`. Voi API tự tải và lưu ảnh về server của Voi.
+   - **Bỏ qua** ảnh mã QR chuyển khoản, ảnh meme, ảnh chữ/banner quảng cáo. Nếu bài không có ảnh sân thật thì **không cần gửi** `imageUrls` (app tự dùng ảnh sân chuẩn hoặc ảnh bìa mặc định).
+7. **Không cần gửi `rawText`, `evidence`, `contacts`, `feeBasis`, `scheduleKind`, `skillProposal` nữa.**
 
 ## 3. Kiểm tra & gửi batch
 

@@ -262,11 +262,13 @@ struct HomeView: View {
     @StateObject private var communityViewModel = CommunityFeedViewModel()
     @EnvironmentObject private var store: DemoStore
     @EnvironmentObject private var environment: AppEnvironment
+    @Environment(\.scenePhase) private var scenePhase
     @State private var peopleSheet: PeopleSheet?
     @State private var screenWidth: CGFloat = 0
     @State private var showingFilter = false
     @State private var showingMap = false
     @State private var isCreatingSession = false
+    @State private var lastRefreshedAt = Date()
 
     private var hasAnyActiveFilter: Bool {
         viewModel.filter.isActive || communityViewModel.hasActiveFilters
@@ -386,11 +388,21 @@ struct HomeView: View {
                 async let nativeBoot: Void = viewModel.bootstrap()
                 async let communityBoot: Void = communityViewModel.bootstrap(api: environment.apiClient)
                 _ = await (nativeBoot, communityBoot)
+                lastRefreshedAt = Date()
                 let api = environment.apiClient
                 let token = environment.authSession.token
                 await store.loadSaved(api: api, token: token)
                 await store.loadPeople(api: api, token: token)
                 await store.loadFollowing(api: api, token: token)
+            }
+            .onChange(of: scenePhase) { _, phase in
+                guard phase == .active, Date().timeIntervalSince(lastRefreshedAt) > 45 else { return }
+                lastRefreshedAt = Date()
+                Task {
+                    async let nativeTask: Void = viewModel.reload()
+                    async let communityTask: Void = communityViewModel.reload(api: environment.apiClient)
+                    _ = await (nativeTask, communityTask)
+                }
             }
             .sheet(isPresented: $showingFilter) {
                 SessionFilterView(viewModel: viewModel, communityViewModel: communityViewModel)
@@ -597,7 +609,12 @@ struct SessionCard: View {
     let session: SessionSummary
 
     var body: some View {
-        SessionCardShell(photos: session.photos, imageHeight: 188, showsPhotoCount: true) {
+        SessionCardShell(
+            photos: session.photos,
+            fallbackSeed: session.venueId ?? session.venueName,
+            imageHeight: 188,
+            showsPhotoCount: true
+        ) {
             VStack(alignment: .leading, spacing: VoiSpacing.md) {
                 HStack(alignment: .top) {
                     VStack(alignment: .leading, spacing: VoiSpacing.xs) {
@@ -656,6 +673,7 @@ struct SessionCard: View {
 /// content below, rounded corners, a hairline border and a soft shadow.
 private struct SessionCardShell<Content: View>: View {
     let photos: [URL]
+    var fallbackSeed: String? = nil
     let imageHeight: CGFloat
     var showsPhotoCount: Bool = false
     @ViewBuilder let content: () -> Content
@@ -663,7 +681,7 @@ private struct SessionCardShell<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             ZStack(alignment: .topTrailing) {
-                SessionCoverImage(url: photos.first)
+                SessionCoverImage(url: photos.first, fallbackSeed: fallbackSeed)
                     .frame(maxWidth: .infinity)
                     .frame(height: imageHeight)
                     .clipped()
@@ -690,10 +708,11 @@ private struct SessionCardShell<Content: View>: View {
     }
 }
 
-/// Loads a remote event photo, or renders a clean native badminton cover when
-/// no photo has been uploaded.
+/// Loads a remote event/venue photo (Tier 0/1), or renders a curated indoor badminton
+/// court photograph (Tier 2) deterministically matched to the venue.
 struct SessionCoverImage: View {
     let url: URL?
+    var fallbackSeed: String? = nil
 
     var body: some View {
         if let url {
@@ -717,19 +736,9 @@ struct SessionCoverImage: View {
     }
 
     private var placeholder: some View {
-        LinearGradient(
-            colors: [
-                VoiColor.court.opacity(0.92),
-                Color(uiColor: .systemIndigo).opacity(0.85),
-            ],
-            startPoint: .topLeading,
-            endPoint: .bottomTrailing
-        )
-        .overlay(
-            Image(systemName: "figure.badminton")
-                .font(.system(size: 44, weight: .semibold))
-                .foregroundStyle(.white.opacity(0.9))
-        )
+        Image(CourtCoverAsset.name(for: fallbackSeed))
+            .resizable()
+            .scaledToFill()
     }
 }
 

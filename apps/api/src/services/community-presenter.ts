@@ -51,6 +51,13 @@ export function presentCommunityListing(
   row: CommunityListingWithRelations,
   now = new Date()
 ): CommunityListingDTO {
+  const venue = presentVenue(row.venue, now);
+  const resolvedImages =
+    row.imageUrls.length > 0
+      ? row.imageUrls
+      : venue.imageUrl
+        ? [venue.imageUrl]
+        : [];
   return {
     id: row.id,
     title: row.title,
@@ -58,12 +65,13 @@ export function presentCommunityListing(
     startsAt: row.startsAt.toISOString(),
     endsAt: row.endsAt?.toISOString() ?? null,
     timeZone: row.timeZone,
-    venue: presentVenue(row.venue, now),
+    venue,
     skillLevels: row.skillLevels,
     feeVnd: row.feeVnd,
     requestedPlayers: row.requestedPlayers,
     organizerName: row.organizerName,
     hostPhone: row.hostPhone,
+    imageUrls: resolvedImages,
     source: {
       id: row.source.id,
       name: row.source.name,

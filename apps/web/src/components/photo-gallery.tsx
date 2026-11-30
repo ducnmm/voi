@@ -8,9 +8,11 @@ import { Icon } from "./icon";
 export function PhotoGallery({
   images,
   title,
+  fallbackSeed,
 }: {
   images: string[];
   title: string;
+  fallbackSeed?: string | null;
 }) {
   const { t } = useI18n();
 
@@ -26,7 +28,7 @@ export function PhotoGallery({
         aria-label={t("Xem ảnh buổi chơi")}
         disabled={!images.length}
       >
-        <Cover images={images} title={title} />
+        <Cover images={images} title={title} fallbackSeed={fallbackSeed} />
         {images.length > 0 && (
           <span className="gallery-count">
             <Icon name="photo" size={15} />

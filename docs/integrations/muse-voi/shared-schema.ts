@@ -58,6 +58,7 @@ export const CommunitySnapshotSchema = z
     requestedPlayers: z.number().int().min(0).max(1000).nullable().optional().default(null),
     organizerName: nullableText(160).optional().default(null),
     hostPhone: nullableText(60).optional().default(null),
+    imageUrls: z.array(z.string().url().max(2000)).max(4).optional(),
     sourceStatus: CommunitySourceStatusSchema.exclude(["DELETED"]).default("RECRUITING"),
   })
   .strict()
@@ -208,6 +209,7 @@ export type VenueDTO = {
   latitude: number | null;
   longitude: number | null;
   mapsUrl: string;
+  imageUrl: string | null;
   locationVerified: boolean;
   status: string;
 };
@@ -225,6 +227,7 @@ export type CommunityListingDTO = {
   requestedPlayers: number | null;
   organizerName: string | null;
   hostPhone: string | null;
+  imageUrls: string[];
   source: { id: string; name: string; platform: "FACEBOOK"; url: string };
   sourceUrl: string;
   sourcePostedAt: string | null;

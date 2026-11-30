@@ -106,3 +106,57 @@ export function communityTime(
     sameDay ? "" : ` (${communityDate(listing.endsAt, listing.timeZone, locale)})`
   }`;
 }
+
+const COURT_COVER_COUNT = 4;
+
+/** Deterministic Tier 2 court cover URL (FNV-1a 32-bit hash shared with iOS CourtCoverAsset). */
+export function courtCoverUrl(seed?: string | null): string {
+  if (!seed) return "/courts/court-1.jpg";
+  const bytes = new TextEncoder().encode(seed);
+  let hash = 2166136261;
+  for (const byte of bytes) {
+    hash ^= byte;
+    hash = Math.imul(hash, 16777619) >>> 0;
+  }
+  return `/courts/court-${(hash % COURT_COVER_COUNT) + 1}.jpg`;
+}
+
+/** Resolves Tier 0 (post photos) → Tier 1 (venue photo); empty means use Tier 2 courtCoverUrl. */
+export function listingImageUrls(listing: {
+  imageUrls?: readonly string[] | null;
+  venue?: { imageUrl?: string | null } | null;
+}): string[] {
+  const postPhotos = (listing.imageUrls ?? []).filter(
+    (url): url is string => typeof url === "string" && url.length > 0
+  );
+  if (postPhotos.length > 0) return postPhotos;
+  const venuePhoto = listing.venue?.imageUrl?.trim();
+  return venuePhoto ? [venuePhoto] : [];
+}
+
+/** Deduplicated single-string location (avoids repeating district/city already in address). */
+export function communityLocationText(venue: {
+  address?: string | null;
+  district?: string | null;
+  areaLabel?: string | null;
+  areaCode?: string | null;
+}): string {
+  const rawAddress = venue.address?.trim() ?? "";
+  const lowerAddress = rawAddress.toLowerCase();
+  const areaText = venue.areaLabel ?? venue.areaCode ?? "";
+  const parts: string[] = [];
+  if (rawAddress) parts.push(rawAddress);
+  if (venue.district && !lowerAddress.includes(venue.district.toLowerCase())) {
+    parts.push(venue.district);
+  }
+  const hasCityInAddress =
+    lowerAddress.includes("tp.hcm") ||
+    lowerAddress.includes("hồ chí minh") ||
+    lowerAddress.includes("hà nội") ||
+    lowerAddress.includes("đà nẵng") ||
+    (areaText && lowerAddress.includes(areaText.toLowerCase()));
+  if (areaText && !hasCityInAddress && !parts.includes(areaText)) {
+    parts.push(areaText);
+  }
+  return parts.join(" · ");
+}

@@ -480,6 +480,7 @@ export function SessionTile({ session }: { session: SessionCard }) {
         <Cover
           images={session.imageUrls}
           title={session.title ?? session.venueName}
+          fallbackSeed={session.venueId ?? session.venueName}
         />
         {(cancelled || full) && (
           <span

@@ -12,6 +12,7 @@ const venue = {
   latitude: 10.7712,
   longitude: 106.6316,
   mapsUrl: "https://www.google.com/maps/search/?api=1&query=The+B+Hoa+Binh",
+  imageUrl: null,
   locationVerified: true,
   status: "VERIFIED",
 };
@@ -46,6 +47,7 @@ const listing = {
   lastVerifiedAt: "2030-11-18T09:00:00Z",
   effectiveStatus: "OPEN",
   stale: false,
+  imageUrls: [],
 };
 
 async function mockApi(page: Page, authenticated = false) {

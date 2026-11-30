@@ -9,7 +9,7 @@ import {
   SKILL_LEVELS,
 } from "@voi/shared";
 import { z } from "zod";
-import { env } from "../config/env.js";
+import { env, publicApiOrigin } from "../config/env.js";
 import { prisma } from "../db/prisma.js";
 import {
   communityRateLimit,
@@ -199,7 +199,8 @@ export async function communityListingRoutes(app: FastifyInstance): Promise<void
         throw forbidden("One or more sources are unavailable for ingest");
       }
       await communityRateLimit(`rl:community:batch:${client.id}`, 30, 60, reply);
-      const results = await ingestCommunityBatch(client, batch);
+      const mediaOrigin = publicApiOrigin(request.protocol, request.host);
+      const results = await ingestCommunityBatch(client, batch, mediaOrigin);
       request.log.info(
         {
           runId: batch.runId,

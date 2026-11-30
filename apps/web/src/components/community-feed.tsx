@@ -7,12 +7,16 @@ import { useAuth } from "@/lib/auth";
 import {
   communityDate,
   communityFee,
+  communityLocationText,
   communitySkillLabels,
   communitySkillSummary,
   communityStatusLabels,
   communityTime,
+  courtCoverUrl,
+  listingImageUrls,
 } from "@/lib/community-listings";
 import { useI18n } from "@/lib/i18n";
+import { mediaSource } from "@/lib/media";
 import { usePublicResource } from "@/lib/use-public-resource";
 import { Icon } from "./icon";
 import { Loading } from "./loading";
@@ -244,25 +248,15 @@ export function CommunityListingCard({ listing }: { listing: CommunityListingDTO
   const { t, locale } = useI18n();
   const venue = listing.venue;
   const skillSummary = communitySkillSummary(listing.skillLevels);
-  const rawAddress = venue.address?.trim() ?? "";
-  const lowerAddress = rawAddress.toLowerCase();
-  const areaText = venue.areaLabel ?? venue.areaCode ?? "";
-  const locationParts: string[] = [];
-  if (rawAddress) locationParts.push(rawAddress);
-  if (venue.district && !lowerAddress.includes(venue.district.toLowerCase())) {
-    locationParts.push(venue.district);
-  }
-  const hasCityInAddress =
-    lowerAddress.includes("tp.hcm") ||
-    lowerAddress.includes("hồ chí minh") ||
-    lowerAddress.includes("hà nội") ||
-    lowerAddress.includes("đà nẵng") ||
-    (areaText && lowerAddress.includes(areaText.toLowerCase()));
-  if (areaText && !hasCityInAddress && !locationParts.includes(areaText)) {
-    locationParts.push(areaText);
-  }
-  const locationText = locationParts.join(" · ");
+  const locationText = communityLocationText(venue);
   const headline = venue.name || listing.title;
+  const photos = listingImageUrls(listing);
+  const primaryPhoto = photos[0] ? mediaSource(photos[0]) : null;
+  const [brokenPhoto, setBrokenPhoto] = useState<string | null>(null);
+  const coverSrc =
+    primaryPhoto && brokenPhoto !== primaryPhoto
+      ? primaryPhoto
+      : courtCoverUrl(venue.id);
   const statusClass =
     listing.effectiveStatus === "OPEN"
       ? "is-open"
@@ -278,71 +272,88 @@ export function CommunityListingCard({ listing }: { listing: CommunityListingDTO
       className="community-card"
       aria-label={`${headline} — ${listing.title}`}
     >
-      <div className="community-card-top">
-        <span className="community-source-pill">
-          <Icon name="globe" size={14} />
-          <span>{listing.source.name}</span>
-        </span>
-        <span className={`community-status-pill ${statusClass}`}>
-          {t(communityStatusLabels[listing.effectiveStatus])}
-        </span>
-      </div>
-
-      <div className="community-card-headline">
-        <h2>{headline}</h2>
-        {listing.organizerName && (
-          <p className="community-card-organizer">
-            {t("Chủ kèo")}: {listing.organizerName}
-          </p>
-        )}
-      </div>
-
-      <div className="community-card-pills">
-        <span className="chip">
-          <Icon name="clock" size={13} />
-          {communityTime(listing, locale, t)}
-        </span>
-        <span className="chip">
-          <Icon name="calendar" size={13} />
-          {communityDate(listing.startsAt, listing.timeZone, locale)}
-        </span>
-        <span className="chip community-skill">
-          <Icon name="badminton" size={13} />
-          {skillSummary}
-        </span>
-      </div>
-
-      {locationText && (
-        <div className="community-card-location">
-          <Icon name="pin" size={15} />
-          <span>{locationText}</span>
+      <div className="community-card-cover">
+        <img
+          src={coverSrc}
+          alt={headline}
+          loading="lazy"
+          onError={() => {
+            if (primaryPhoto && brokenPhoto !== primaryPhoto) {
+              setBrokenPhoto(primaryPhoto);
+            }
+          }}
+        />
+        <div className="community-card-cover-scrim" aria-hidden="true" />
+        <div className="community-card-cover-top">
+          <span className="community-source-pill">
+            <Icon name="globe" size={13} />
+            <span>{listing.source.name}</span>
+          </span>
+          <span className={`community-status-pill ${statusClass}`}>
+            {t(communityStatusLabels[listing.effectiveStatus])}
+          </span>
         </div>
-      )}
-
-      <div className="community-card-divider" />
-
-      <div className="community-card-bottom">
-        <span className="community-card-fee-text community-card-fee">
-          {communityFee(listing, locale, t)}
-        </span>
-        {listing.requestedPlayers !== null ? (
-          <span className="community-card-slots">
-            <Icon name="people" size={14} />
-            {t("Tuyển {0} người", [listing.requestedPlayers])}
-          </span>
-        ) : (
-          <span className="community-card-verified">
-            {communityDate(listing.lastVerifiedAt, listing.timeZone, locale, true)}
+        {photos.length > 1 && (
+          <span className="community-photo-count">
+            <Icon name="photo" size={12} />
+            {photos.length}
           </span>
         )}
       </div>
 
-      {listing.stale && (
-        <span className="community-card-stale">
-          <Icon name="clock" size={13} />
-          {t("Thông tin chưa được cập nhật gần đây")}
-        </span>
-      )}
+      <div className="community-card-body">
+        <div className="community-card-headline">
+          <h2>{headline}</h2>
+          {listing.organizerName && (
+            <p className="community-card-organizer">
+              {t("Chủ kèo")}: {listing.organizerName}
+            </p>
+          )}
+        </div>
+
+        <div className="community-card-pills">
+          <span className="chip">
+            <Icon name="clock" size={13} />
+            {communityTime(listing, locale, t)}
+          </span>
+          <span className="chip">
+            <Icon name="calendar" size={13} />
+            {communityDate(listing.startsAt, listing.timeZone, locale)}
+          </span>
+          <span className="chip community-skill">
+            <Icon name="badminton" size={13} />
+            {skillSummary}
+          </span>
+        </div>
+
+        {locationText && (
+          <div className="community-card-location">
+            <Icon name="pin" size={15} />
+            <span>{locationText}</span>
+          </div>
+        )}
+
+        <div className="community-card-divider" />
+
+        <div className="community-card-bottom">
+          <span className="community-card-fee-text community-card-fee">
+            {communityFee(listing, locale, t)}
+          </span>
+          {listing.requestedPlayers !== null && (
+            <span className="community-card-slots">
+              <Icon name="people" size={14} />
+              {t("Tuyển {0} người", [listing.requestedPlayers])}
+            </span>
+          )}
+        </div>
+
+        {listing.stale && (
+          <span className="community-card-stale">
+            <Icon name="clock" size={13} />
+            {t("Thông tin chưa được cập nhật gần đây")}
+          </span>
+        )}
+      </div>
     </Link>
   );
 }
