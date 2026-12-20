@@ -1,115 +1,98 @@
 ---
 name: voi-community-scan
-description: Scan configured Vietnamese badminton Facebook groups in persistent Nai Chromium, normalize posts to Voi Contract v3, and submit via submit.py with checkpointing
+description: Scan configured Vietnamese badminton Facebook groups in persistent Nai Chromium via fast DOM extraction, normalize posts to Voi Contract v3, and write validated batch files for deterministic submission
 match:
   origins: ["https://www.facebook.com", "https://m.facebook.com"]
   keywords: ["voi", "badminton", "cầu lông", "kèo", "community-listings", "vãng lai"]
 secrets: ["fb_pw"]
-version: 1
+version: 3
 ---
 
-# Voi Community Scan Playbook (Nai Hot Skill)
+# Voi Community Scan Playbook (Nai Hot Skill v3)
 
-Collect upcoming Vietnamese badminton drop-in posts from configured Facebook groups and push normalized **Contract v3** batches to Voi API using `docs/integrations/nai-voi/submit.py`.
+Collect upcoming Vietnamese badminton drop-in posts from configured Facebook groups and produce validated **Contract v3** batch JSON files in `/home/nai/.config/voi-nai/run/batch-*.json`.
 
-## Prerequisites
+> **Two-stage security boundary:** `run-nai-scan.sh` pre-fetches the Voi catalog, checkpoint state, and recheck queue on the host BEFORE this skill runs, and performs the authenticated API `batch` / `--apply` upload AFTER this skill exits. This agent **never reads `voi-key`** and **never makes authenticated POSTs** — it only browses Facebook read-only, writes local batch JSON files, and runs offline `submit.py validate`.
 
-- Persistent Nai box (e.g. `voi-scanner`) logged into Facebook (cookies persist across `nai stop` / `nai up`).
-- Optional blind Facebook password in Keychain:
-  `nai secret set voi-scanner fb_pw --origin https://www.facebook.com/`
-- Operator files (outside git, never printed or committed):
-  - `VOI_NAI_CONFIG` (default `~/.config/voi-nai/runtime.json`)
-  - `VOI_NAI_KEY_FILE` (default `~/.config/voi-nai/voi-key`, mode `0600`)
-- Helper script: `docs/integrations/nai-voi/submit.py` (Python 3 stdlib only).
+## Mounted Paths Inside Nai Box
+
+- Runtime config: `/home/nai/.config/voi-nai/runtime.json`
+- Pre-fetched inputs (written by `run-nai-scan.sh`):
+  - `/home/nai/.config/voi-nai/run/catalog.json` (9 `levels`, valid `areas`, 38+ `VERIFIED` `venues` with aliases)
+  - `/home/nai/.config/voi-nai/run/state.json` (per-source `seenPostIds` and `lastPostId`)
+  - `/home/nai/.config/voi-nai/run/recheck.json` (per-source listings needing freshness recheck)
+- Output directory for validated batches:
+  - `/home/nai/.config/voi-nai/run/batch-1.json`, `batch-2.json`, ... (max 25 items per file)
+- Offline preflight validator: `/workspace/docs/integrations/nai-voi/submit.py validate`
 
 ## Hard Safety & Data Rules
 
-- **Never** print or echo `voi_int.*` tokens, passwords, cookies, or personal reporter contacts.
+- **Never** read or print `voi-key`, passwords, cookies, or personal tokens.
 - **Never** attempt to solve or bypass a CAPTCHA, 2FA challenge, or Facebook security checkpoint. Immediately call `ask_human` so the operator completes it in Live Viewer / `Nai.app`, then resume on Hand Back.
 - **Never** message, comment on, react to, or post in Facebook groups. Read-only browsing only.
 - **Never** invent dates, skill levels, branches, or GPS coordinates.
 
 ## Step-by-Step Execution Loop
 
-### 1. Load Catalog, Local Checkpoints & Recheck Queue (`shell`)
+### 1. Read Pre-Fetched Catalog, Checkpoints & Recheck Queue (`shell`)
 
-Run inside `shell`:
-
-```sh
-CFG="${VOI_NAI_CONFIG:-$HOME/.config/voi-nai/runtime.json}"
-KEY="${VOI_NAI_KEY_FILE:-$HOME/.config/voi-nai/voi-key}"
-SUBMIT="/workspace/docs/integrations/nai-voi/submit.py"
-[ -f "$SUBMIT" ] || SUBMIT="docs/integrations/nai-voi/submit.py"
-
-python3 "$SUBMIT" catalog --config "$CFG" --key-file "$KEY" > /tmp/voi-catalog.json
-python3 "$SUBMIT" state --config "$CFG" > /tmp/voi-state.json
-```
-
-Read `/tmp/voi-catalog.json` (9 `levels`, valid `areas`, and canonical `VERIFIED` `venues` with `id`, `name`, `address`, `district`, `areaCode`, `aliases`) and `/tmp/voi-state.json` (`seenPostIds` and `lastPostId` per source).
-
-For each `sourceId` in `runtime.json`:
-
-```sh
-python3 "$SUBMIT" recheck --config "$CFG" --key-file "$KEY" --source-id "<SOURCE_ID>"
-```
-
-Keep the returned listing URLs/post IDs that need freshness/status verification.
+Read `/home/nai/.config/voi-nai/runtime.json` and `/home/nai/.config/voi-nai/run/{catalog,state,recheck}.json`.
 
 ### 2. Verify Authenticated Facebook Session (`pages` + `snapshot`)
 
-1. Call `pages(action="list")` and select or open a tab to `https://www.facebook.com/`.
-2. Call `snapshot(interactive_only=false, wait_ms=2500)`.
-3. Handle authentication states:
-   - If a password field is shown and `fb_pw` secret is configured (`inspect(what="secrets")`), fill it with `act(op="fill", ref="@e...", value="$secret:fb_pw")` and click submit.
-   - If 2FA, CAPTCHA, login approval, or account checkpoint appears, **immediately call `ask_human`** explaining that Facebook requires manual login/verification, and wait for Hand Back before continuing.
+1. Call `pages(action="list")` and select or open a tab on `https://www.facebook.com/`.
+2. Call `snapshot(interactive_only=false, wait_ms=2000)`.
+3. If a password prompt is shown and `fb_pw` secret is configured (`inspect(what="secrets")`), fill `$secret:fb_pw`. If 2FA, CAPTCHA, or checkpoint appears, **immediately call `ask_human`** and wait for Hand Back.
 
-### 3. Scan Configured Groups Chronologically (`pages` + `snapshot` + `act`)
+### 3. Fast Deep Group Scan via `inspect(what="eval")`
 
-For each configured source in `runtime.json`:
+Facebook virtualizes its feed (removing earlier DOM nodes as you scroll) and often lazily binds numeric post IDs on timestamp links until hovered. Follow this exact loop for each source in `runtime.json`:
 
-1. Navigate to `https://www.facebook.com/groups/<externalGroupId>/?sorting_setting=CHRONOLOGICAL`.
-2. Wait for feed hydration via `snapshot(interactive_only=false, wait_ms=2500)`.
-3. Scroll cleanly (`act(op="scroll", ...)`) through recent posts until reaching already-seen `sourcePostId`s from `/tmp/voi-state.json` (keep a ~15-minute overlap window so edited posts are caught). Expand `"See more"` / `"Xem thêm"` when truncated.
-4. For each candidate badminton recruitment post, extract strictly per **Contract v3** (`docs/integrations/nai-voi/API-CONTRACT.md`):
-   - `sourcePostId`: numeric post ID from `/groups/<externalGroupId>/posts/<postId>/` or `/permalink/<postId>/`.
-   - `sourceUrl`: canonical `https://www.facebook.com/groups/<externalGroupId>/posts/<postId>/`.
-   - `observedAt`: current ISO-8601 timestamp with `+07:00` offset.
-   - `startsAt` **(REQUIRED)**: concrete future ISO-8601 datetime (`+07:00`). **Skip posts without a concrete future date & time** (or unclear recurring schedules).
-   - `endsAt`: ISO-8601 or `null`.
-   - **Venue (Strategy A → B)**:
-     - Match against `/tmp/voi-catalog.json` `venues` (by name/aliases/district/area) → set `venueId` and `venue: null`.
-     - If unmatched → set `venueId: null` and `venue: { name, address, district, areaCode }` (Voi creates an `UNVERIFIED` venue cleanly without losing the listing).
-   - `skillLevels`: non-empty array from `["OPEN", "NEWBIE", "YEU", "TBY", "TB_MINUS", "TB", "TB_PLUS", "TBK", "KHA"]` (`["OPEN"]` if unspecified).
-   - `hostPhone`: single VN phone number string (e.g. `"0909123456"`) or `null`.
-   - `organizerName`: author display name or `null`.
-   - `feeVnd`: integer VND when one clear per-player price exists, else `null`.
-   - `requestedPlayers`: integer count or `null`.
-   - `imageUrls`: optional, up to 4 real court/play HTTPS image URLs (exclude QR codes, memes, text banners).
-   - `sourceStatus`: `"RECRUITING"`, `"FULL"`, `"CANCELLED"`, or `"UNKNOWN"`.
+1. Navigate to `https://www.facebook.com/groups/<externalGroupId>/?sorting_setting=CHRONOLOGICAL` and wait ~2.5s.
+2. Perform **4 incremental screen captures** (capture visible `[role="article"]` nodes BEFORE scrolling `window.scrollBy(0, 1400)` each time, accumulating into a `window.__voiPosts` map so virtualized earlier posts are never lost!).
+3. On each screen before scrolling:
+   - Click visible `"Xem thêm"` / `"See more"` buttons inside top-level `[role="article"]` elements so truncated addresses, fees, and phone numbers expand.
+   - Dispatch `pointerover` / `mouseover` / `focus` on timestamp `a` elements inside each article to trigger Facebook's lazy `href` binding for `/posts/<id>/` or `/permalink/<id>/`.
+   - Extract: `postId`, `author` (first header link/strong text), full expanded `text`, regex-matched Vietnamese mobile/Zalo `phones`, and up to 4 candidate court `imgs` (`scontent` URLs with `naturalWidth >= 380 && naturalHeight >= 250`, excluding QR/avatar images).
+4. **Target coverage:** Collect **all** clear upcoming badminton recruitment posts per group (typically 4–10 per active group). Skip posts already in `seenPostIds` unless their status (`FULL`/`CANCELLED`), phone, or details changed.
 
 ### 4. Process Recheck Queue
 
-For each listing returned by `recheck` in Step 1:
-- Open its `sourceUrl` in the browser tab and `snapshot(wait_ms=2000)`.
-- If updated (e.g. now `"FULL"` or `"CANCELLED"` or still `"RECRUITING"`), add an `UPSERT` item with a fresh `operationId` and current `observedAt`.
-- Send `"action": "SOURCE_DELETED"` **only** when Facebook explicitly confirms the post was removed/unavailable while your session is authenticated (never on network timeout or login wall).
+For each listing in `/home/nai/.config/voi-nai/run/recheck.json`:
+- Open its `sourceUrl` and inspect status (`RECRUITING`, `FULL`, `CANCELLED`).
+- Emit an `UPSERT` item with a fresh `operationId` and current `observedAt`.
+- Emit `"action": "SOURCE_DELETED"` **only** when Facebook explicitly confirms deletion while authenticated.
 
-### 5. Validate, Dry-Run & Apply Batches (`shell`)
+### 5. Normalize Strictly to Contract v3 (`docs/integrations/nai-voi/API-CONTRACT.md`)
 
-Split items into chunks of at most **25 items** per file (`/tmp/voi-batch-1.json`, etc.) with `schemaVersion: 3`, a run-level `runId` (`nai-YYYY-MM-DDTHH:MM:SSZ`), and a fresh UUID `operationId` per item.
+For every valid badminton post:
+- `sourcePostId`: exact numeric post ID (`[0-9]{1,40}`).
+- `sourceUrl`: canonical `https://www.facebook.com/groups/<externalGroupId>/posts/<postId>/`.
+- `observedAt`: current ISO-8601 timestamp with `+07:00`.
+- `startsAt` **(REQUIRED)**: concrete future ISO-8601 datetime (`+07:00`) relative to current Vietnam time (`Asia/Ho_Chi_Minh`). For multi-slot posts, use the earliest upcoming concrete slot and note remaining slots in `description`. **Skip undated posts.**
+- `endsAt`: ISO-8601 (`+07:00`) or `null`.
+- **Venue (Strategy A → B):** Match against `catalog.json` `venues` (including `aliases`, `district`, `areaCode`) → set `venueId` and `venue: null`; else set `venueId: null` and `venue: { name, address, district, areaCode }`.
+- `skillLevels`: non-empty array from `["OPEN", "NEWBIE", "YEU", "TBY", "TB_MINUS", "TB", "TB_PLUS", "TBK", "KHA"]` (`["OPEN"]` if unspecified).
+- `hostPhone`: single Vietnamese mobile/Zalo number (`"0909123456"`) published in the recruitment post for players to contact the host, or `null` if none stated.
+- `organizerName`: post author display name or `null`.
+- `feeVnd`: integer VND when one clear per-player price exists; if male/female prices differ or split-at-court or omitted → `null`.
+- `requestedPlayers`: integer slot count or `null`.
+- `description`: concise clean summary (max 2,000 chars, stripped of Facebook UI labels).
+- `imageUrls`: up to 4 real court/play HTTPS URLs (skip QR codes, bank screenshots, memes, text flyers).
+- `sourceStatus`: `"RECRUITING"`, `"FULL"`, `"CANCELLED"`, or `"UNKNOWN"`.
 
-For each batch file:
+### 6. Write & Offline-Validate Output Batches (`shell`)
+
+Write chunked files (max **25 items** per file) to `/home/nai/.config/voi-nai/run/batch-1.json`, `batch-2.json`, ... with `schemaVersion: 3`, `runId: "nai-YYYY-MM-DDTHH:MM:SSZ"`, `dryRun: true`, and unique UUID `operationId` per item.
+
+Validate every batch offline (no network call):
 
 ```sh
-python3 "$SUBMIT" validate --config "$CFG" --file /tmp/voi-batch-1.json
-python3 "$SUBMIT" batch --config "$CFG" --key-file "$KEY" --file /tmp/voi-batch-1.json
-python3 "$SUBMIT" batch --config "$CFG" --key-file "$KEY" --file /tmp/voi-batch-1.json --apply
+for f in /home/nai/.config/voi-nai/run/batch-*.json; do
+  python3 /workspace/docs/integrations/nai-voi/submit.py validate \
+    --config /home/nai/.config/voi-nai/runtime.json \
+    --file "$f"
+done
 ```
 
-- Always review dry-run `results` before passing `--apply`.
-- On transient failure/timeout, retry with the **exact same `operationId` and payload** so Voi's ledger replays idempotently.
-- `--apply` automatically updates `~/.config/voi-nai/state.json` (checkpoints + run history, mode `0600`, zero PII/secrets).
-
-### 6. Report Summary
-
-Run `python3 "$SUBMIT" summary --config "$CFG"` and summarize counts per source (`created`, `updated`, `unchanged`, `needs_review`, `rejected`, rechecks handled, and any skipped undated posts). Never include tokens or raw personal phone numbers in the summary.
+Fix any preflight validation error before finishing, then output a concise summary table (counts per group, verified venues, items with phone/fee/images, and any skipped posts — never print raw phone numbers or tokens). Do **NOT** call `submit.py batch`; `run-nai-scan.sh` will dry-run and apply the validated files on the host automatically.
