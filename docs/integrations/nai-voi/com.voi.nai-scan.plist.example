@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.voi.nai-scan</string>
+
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/bash</string>
+    <string>/Users/YOUR_USER/Documents/ducnmm/voi/docs/integrations/nai-voi/run-nai-scan.sh</string>
+  </array>
+
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>/Users/YOUR_USER/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
+    <key>VOI_NAI_BOX</key>
+    <string>voi-scanner</string>
+    <key>VOI_NAI_CONFIG</key>
+    <string>/Users/YOUR_USER/.config/voi-nai/runtime.json</string>
+    <key>VOI_NAI_KEY_FILE</key>
+    <string>/Users/YOUR_USER/.config/voi-nai/voi-key</string>
+  </dict>
+
+  <!-- Run every 2 hours (7200 seconds) -->
+  <key>StartInterval</key>
+  <integer>7200</integer>
+
+  <key>StandardOutPath</key>
+  <string>/tmp/voi-nai-scan.out.log</string>
+  <key>StandardErrorPath</key>
+  <string>/tmp/voi-nai-scan.err.log</string>
+</dict>
+</plist>

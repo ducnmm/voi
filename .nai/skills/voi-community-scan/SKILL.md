@@ -38,7 +38,8 @@ Run inside `shell`:
 ```sh
 CFG="${VOI_NAI_CONFIG:-$HOME/.config/voi-nai/runtime.json}"
 KEY="${VOI_NAI_KEY_FILE:-$HOME/.config/voi-nai/voi-key}"
-SUBMIT="docs/integrations/nai-voi/submit.py"
+SUBMIT="/workspace/docs/integrations/nai-voi/submit.py"
+[ -f "$SUBMIT" ] || SUBMIT="docs/integrations/nai-voi/submit.py"
 
 python3 "$SUBMIT" catalog --config "$CFG" --key-file "$KEY" > /tmp/voi-catalog.json
 python3 "$SUBMIT" state --config "$CFG" > /tmp/voi-state.json
