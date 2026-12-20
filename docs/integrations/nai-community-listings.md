@@ -16,7 +16,14 @@ Chi tiết schema và lệnh client: [hợp đồng Nai v3](nai-voi/API-CONTRACT
 
 ## 2. Chuẩn bị nguồn & cấp khóa cho Nai
 
-Chạy CLI trong thư mục `apps/api` (sau khi build shared/API và trỏ `DATABASE_URL` tới đúng môi trường):
+Cách nhanh nhất (tự cấp/tái sử dụng `nai-scanner`, gán toàn bộ nguồn `ingestEnabled`, sinh key 90 ngày mode `0600`, ghi `runtime.json` và tự kiểm chứng `/catalog`):
+
+```sh
+# Production (sau khi đăng nhập 1 lần qua `npx railway login`):
+bash docs/integrations/nai-voi/bootstrap-nai-client.sh --railway
+```
+
+Hoặc thao tác thủ công từng bước trong `apps/api` (sau khi build shared/API và trỏ `DATABASE_URL` tới đúng môi trường):
 
 ```sh
 node scripts/community-admin.mjs area:upsert --code hcm --label 'TP. Hồ Chí Minh' --actor operator
