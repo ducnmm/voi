@@ -1,0 +1,2 @@
+-- AlterEnum
+ALTER TYPE "PushPlatform" ADD VALUE IF NOT EXISTS 'ANDROID';

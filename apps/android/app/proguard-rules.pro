@@ -1,0 +1,3 @@
+-keepattributes *Annotation*, Signature, InnerClasses, EnclosingMethod
+-keep class com.voi.app.core.model.** { *; }
+-dontwarn org.osmdroid.**

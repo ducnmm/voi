@@ -33,21 +33,25 @@ export function preferenceAllows(
 
 export function buildPayload(
   type: NotificationType,
-  session: { title: string | null } | null
+  session: { title: string | null } | null,
+  sessionId?: string | null
 ): PushPayload {
   const name = session?.title ?? "your session";
-  switch (type) {
-    case "SESSION_REMINDER":
-      return { title: "Session reminder", body: `${name} is coming up` };
-    case "WAITLIST_PROMOTION":
-      return { title: "You're in!", body: `A spot opened up in ${name}` };
-    case "SESSION_CANCELLED":
-      return { title: "Session cancelled", body: `${name} was cancelled` };
-    case "SESSION_CHANGED":
-      return { title: "Session updated", body: `${name} was updated` };
-    default:
-      return { title: "Voi", body: name };
-  }
+  const base = (() => {
+    switch (type) {
+      case "SESSION_REMINDER":
+        return { title: "Session reminder", body: `${name} is coming up` };
+      case "WAITLIST_PROMOTION":
+        return { title: "You're in!", body: `A spot opened up in ${name}` };
+      case "SESSION_CANCELLED":
+        return { title: "Session cancelled", body: `${name} was cancelled` };
+      case "SESSION_CHANGED":
+        return { title: "Session updated", body: `${name} was updated` };
+      default:
+        return { title: "Voi", body: name };
+    }
+  })();
+  return sessionId !== undefined ? { ...base, sessionId } : base;
 }
 
 export interface DeliveryDeps {
@@ -113,7 +117,8 @@ export async function runDeliveryTick(
       continue;
     }
 
-    const tokens = notification.user.pushDevices.map((device) => device.deviceToken);
+    const activeDevices = notification.user.pushDevices;
+    const tokens = activeDevices.map((device) => device.deviceToken);
     if (tokens.length === 0) {
       await prisma.notification.update({
         where: { id: notification.id },
@@ -124,10 +129,22 @@ export async function runDeliveryTick(
     }
 
     try {
-      await deps.sender.send(
-        tokens,
-        buildPayload(notification.type, notification.session)
+      const payload = buildPayload(
+        notification.type,
+        notification.session,
+        notification.sessionId
       );
+      if (deps.sender.sendTargets) {
+        await deps.sender.sendTargets(
+          activeDevices.map((device) => ({
+            platform: device.platform,
+            deviceToken: device.deviceToken
+          })),
+          payload
+        );
+      } else {
+        await deps.sender.send(tokens, payload);
+      }
       await prisma.notification.update({
         where: { id: notification.id },
         data: {

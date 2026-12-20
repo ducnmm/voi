@@ -159,9 +159,12 @@ export const UpdateProfileSchema = z.object({
   defaultSkillLevel: SkillLevelSchema.optional(),
 });
 
+export const PushPlatformSchema = z.enum(["IOS", "ANDROID"]);
+export type PushPlatform = z.infer<typeof PushPlatformSchema>;
+
 export const RegisterPushDeviceSchema = z.object({
   deviceToken: z.string().trim().min(16).max(512),
-  platform: z.literal("IOS").default("IOS"),
+  platform: PushPlatformSchema.default("IOS"),
   appVersion: z.string().trim().max(40).optional(),
 });
 

@@ -1,7 +1,10 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { prisma, resetDb } from "../helpers.js";
 import { runDeliveryTick } from "../../src/services/notification-delivery.js";
-import { MockPushSender } from "../../src/services/push/sender.js";
+import {
+  MockPushSender,
+  MultiPlatformPushSender
+} from "../../src/services/push/sender.js";
 
 afterAll(async () => {
   await prisma.$disconnect();
@@ -147,5 +150,26 @@ describe("notification delivery worker", () => {
     const sender = new MockPushSender();
 
     expect((await runDeliveryTick({ now: NOW, sender })).sent).toBe(0);
+  });
+
+  it("delivers to ANDROID devices via MultiPlatformPushSender with sessionId", async () => {
+    const user = await seedUser("nd_g@voi.test", { device: false });
+    await prisma.pushDevice.createMany({
+      data: [
+        { userId: user.id, platform: "IOS", deviceToken: "ios-tok-1234567890" },
+        { userId: user.id, platform: "ANDROID", deviceToken: "fcm-tok-1234567890" }
+      ]
+    });
+    const session = await seedSession(user.id);
+    await notify(user.id, session.id);
+
+    const androidSender = new MockPushSender();
+    const router = new MultiPlatformPushSender({ ANDROID: androidSender });
+    const result = await runDeliveryTick({ now: NOW, sender: router });
+
+    expect(result.sent).toBe(1);
+    expect(androidSender.sent).toHaveLength(1);
+    expect(androidSender.sent[0]?.tokens).toEqual(["fcm-tok-1234567890"]);
+    expect(androidSender.sent[0]?.payload.sessionId).toBe(session.id);
   });
 });

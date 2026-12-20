@@ -11,15 +11,17 @@ export interface GoogleIdentity {
 }
 
 /**
- * Verifies a Google ID token (issued to the iOS or web app) against Google's public
- * keys and our configured client ID, returning the verified identity.
+ * Verifies a Google ID token (issued to the iOS, Android, or web app) against
+ * Google's public keys and our configured client IDs, returning the verified identity.
  */
 export async function verifyGoogleIdToken(
   idToken: string,
 ): Promise<GoogleIdentity> {
-  const audiences = [env.GOOGLE_IOS_CLIENT_ID, env.GOOGLE_WEB_CLIENT_ID].filter(
-    (value): value is string => Boolean(value?.trim()),
-  );
+  const audiences = [
+    env.GOOGLE_IOS_CLIENT_ID,
+    env.GOOGLE_ANDROID_CLIENT_ID,
+    env.GOOGLE_WEB_CLIENT_ID,
+  ].filter((value): value is string => Boolean(value?.trim()));
   if (audiences.length === 0) {
     throw new Error("Google sign-in is not configured");
   }

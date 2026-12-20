@@ -19,40 +19,30 @@ struct ChatView: View {
         }
     }
 
+    private var isShowingShareError: Binding<Bool> {
+        Binding(
+            get: { shareError != nil },
+            set: { if !$0 { shareError = nil } }
+        )
+    }
+
+    private var isShowingReportDialog: Binding<Bool> {
+        Binding(
+            get: { reportingMessage != nil },
+            set: { if !$0 { reportingMessage = nil } }
+        )
+    }
+
+    private var isShowingBlockAlert: Binding<Bool> {
+        Binding(
+            get: { blockingAuthor != nil },
+            set: { if !$0 { blockingAuthor = nil } }
+        )
+    }
+
     var body: some View {
         VStack(spacing: 0) {
-            ScrollViewReader { proxy in
-                ScrollView {
-                    LazyVStack(spacing: VoiSpacing.md) {
-                        ForEach(visibleMessages) { message in
-                            let isMine = message.author.id == viewModel.myId
-                            ChatBubble(message: message, isMine: isMine)
-                                .id(message.id)
-                                .contextMenu {
-                                    if !isMine {
-                                        Button(role: .destructive) {
-                                            reportingMessage = message
-                                        } label: {
-                                            Label("Report message", systemImage: "flag")
-                                        }
-                                        Button(role: .destructive) {
-                                            blockingAuthor = message.author
-                                        } label: {
-                                            Label("Block user", systemImage: "hand.raised")
-                                        }
-                                    }
-                                }
-                        }
-                    }
-                    .padding(VoiSpacing.lg)
-                }
-                .onChange(of: visibleMessages.count) { _, _ in
-                    if let last = visibleMessages.last {
-                        withAnimation { proxy.scrollTo(last.id, anchor: .bottom) }
-                    }
-                }
-            }
-
+            messagesList
             inputBar
         }
         .background(VoiColor.background)
@@ -60,36 +50,18 @@ struct ChatView: View {
         .navigationTitle(room.title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.hidden, for: .tabBar)
-        .toolbar {
-            if case .group(let groupId, let title) = room {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        Task { await shareGroupInvite(groupId: groupId, name: title) }
-                    } label: {
-                        Image(systemName: "square.and.arrow.up")
-                    }
-                    .accessibilityLabel("Invite to group")
-                    .accessibilityIdentifier(A11y.Share.group)
-                }
-            }
-        }
+        .toolbar { chatToolbar }
         .sheet(item: $sharePayload) { payload in
             InviteShareView(title: payload.title, detail: payload.detail, url: payload.url)
         }
-        .alert("Could not create invite", isPresented: Binding(
-            get: { shareError != nil },
-            set: { if !$0 { shareError = nil } }
-        )) {
+        .alert("Could not create invite", isPresented: isShowingShareError) {
             Button("OK", role: .cancel) {}
         } message: {
             Text(shareError ?? "")
         }
         .confirmationDialog(
             "Report message",
-            isPresented: Binding(
-                get: { reportingMessage != nil },
-                set: { if !$0 { reportingMessage = nil } }
-            ),
+            isPresented: isShowingReportDialog,
             titleVisibility: .visible
         ) {
             Button("Spam or scam", role: .destructive) { submitMessageReport() }
@@ -99,13 +71,7 @@ struct ChatView: View {
         } message: {
             Text("This message will be hidden from your chat immediately.")
         }
-        .alert(
-            "Block user?",
-            isPresented: Binding(
-                get: { blockingAuthor != nil },
-                set: { if !$0 { blockingAuthor = nil } }
-            )
-        ) {
+        .alert("Block user?", isPresented: isShowingBlockAlert) {
             Button("Block", role: .destructive) {
                 if let author = blockingAuthor {
                     store.blockUser(author.id)
@@ -135,6 +101,59 @@ struct ChatView: View {
             )
         }
         .onDisappear { viewModel.stop() }
+    }
+
+    private var messagesList: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(spacing: VoiSpacing.md) {
+                    ForEach(visibleMessages) { message in
+                        messageRow(message)
+                    }
+                }
+                .padding(VoiSpacing.lg)
+            }
+            .onChange(of: visibleMessages.count) { _, _ in
+                if let last = visibleMessages.last {
+                    withAnimation { proxy.scrollTo(last.id, anchor: .bottom) }
+                }
+            }
+        }
+    }
+
+    private func messageRow(_ message: ChatMessage) -> some View {
+        let isMine = message.author.id == viewModel.myId
+        return ChatBubble(message: message, isMine: isMine)
+            .id(message.id)
+            .contextMenu {
+                if !isMine {
+                    Button(role: .destructive) {
+                        reportingMessage = message
+                    } label: {
+                        Label("Report message", systemImage: "flag")
+                    }
+                    Button(role: .destructive) {
+                        blockingAuthor = message.author
+                    } label: {
+                        Label("Block user", systemImage: "hand.raised")
+                    }
+                }
+            }
+    }
+
+    @ToolbarContentBuilder
+    private var chatToolbar: some ToolbarContent {
+        if case .group(let groupId, let title) = room {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    Task { await shareGroupInvite(groupId: groupId, name: title) }
+                } label: {
+                    Image(systemName: "square.and.arrow.up")
+                }
+                .accessibilityLabel("Invite to group")
+                .accessibilityIdentifier(A11y.Share.group)
+            }
+        }
     }
 
     private func submitMessageReport() {

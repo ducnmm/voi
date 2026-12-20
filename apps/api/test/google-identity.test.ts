@@ -3,6 +3,7 @@ const { verify, config } = vi.hoisted(() => ({
   verify: vi.fn(),
   config: {
     GOOGLE_IOS_CLIENT_ID: "ios-client",
+    GOOGLE_ANDROID_CLIENT_ID: "",
     GOOGLE_WEB_CLIENT_ID: "web-client",
   },
 }));
@@ -17,6 +18,7 @@ describe("Google identity audiences", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     config.GOOGLE_IOS_CLIENT_ID = "ios-client";
+    config.GOOGLE_ANDROID_CLIENT_ID = "";
     config.GOOGLE_WEB_CLIENT_ID = "web-client";
   });
   it("checks both configured clients and returns the verified identity", async () => {
@@ -64,8 +66,24 @@ describe("Google identity audiences", () => {
       "Invalid Google token payload",
     );
   });
+  it("includes Android OAuth client ID when configured", async () => {
+    config.GOOGLE_ANDROID_CLIENT_ID = "android-client";
+    verify.mockResolvedValue({
+      getPayload: () => ({
+        sub: "android-user",
+        email: "android@example.com",
+        email_verified: true,
+      }),
+    });
+    await verifyGoogleIdToken("android-token");
+    expect(verify).toHaveBeenCalledWith({
+      idToken: "android-token",
+      audience: ["ios-client", "android-client", "web-client"],
+    });
+  });
   it("rejects login when no audience is configured", async () => {
     config.GOOGLE_IOS_CLIENT_ID = "";
+    config.GOOGLE_ANDROID_CLIENT_ID = "";
     config.GOOGLE_WEB_CLIENT_ID = "";
     await expect(verifyGoogleIdToken("token")).rejects.toThrow(
       "not configured",

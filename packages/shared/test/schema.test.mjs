@@ -8,6 +8,7 @@ import {
   formatSkillLevels,
   normalizeSkillLevels,
   normalizeVnPhone,
+  RegisterPushDeviceSchema,
   SKILL_LEVELS,
 } from "../dist/index.js";
 
@@ -92,4 +93,18 @@ test("Community v3 ingest schema requires startsAt and venueId or venue proposal
     items: [{}],
   });
   assert.equal(batch.success, true);
+});
+
+test("RegisterPushDeviceSchema supports IOS and ANDROID platforms", () => {
+  const defaulted = RegisterPushDeviceSchema.parse({
+    deviceToken: "device-token-1234567890",
+  });
+  assert.equal(defaulted.platform, "IOS");
+
+  const android = RegisterPushDeviceSchema.parse({
+    deviceToken: "fcm-android-token-1234567890",
+    platform: "ANDROID",
+    appVersion: "1.0.0",
+  });
+  assert.equal(android.platform, "ANDROID");
 });

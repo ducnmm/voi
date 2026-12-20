@@ -81,4 +81,20 @@ describe("push device registration", () => {
     expect((await register(owner.token)).statusCode).toBe(201);
     expect((await register(owner.token)).statusCode).toBe(201);
   });
+
+  it("registers an ANDROID push device token", async () => {
+    const user = await devLogin(app, "dev_android@voi.test");
+    const res = await app.inject({
+      method: "POST",
+      url: "/v1/devices",
+      headers: auth(user.token),
+      payload: {
+        deviceToken: "fcm-android-device-token-123456",
+        platform: "ANDROID",
+        appVersion: "1.0.0"
+      }
+    });
+    expect(res.statusCode).toBe(201);
+    expect(res.json().device.platform).toBe("ANDROID");
+  });
 });
