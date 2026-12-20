@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Small API client for testing Muse payloads without exposing the key in argv.
+// Small API client for testing community ingest payloads without exposing the key in argv.
 import { readFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
 const { values } = parseArgs({ options: {

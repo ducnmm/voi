@@ -1,0 +1,17 @@
+{
+  "apiOrigin": "https://api-voi.up.railway.app",
+  "webOrigin": "https://web-production-6ad62.up.railway.app",
+  "stateFile": "~/.config/voi-nai/state.json",
+  "sources": [
+    {
+      "sourceId": "replace-with-configured-source-id",
+      "externalGroupId": "123456789012345",
+      "name": "Nhóm cầu lông mẫu"
+    }
+  ],
+  "areas": [
+    { "code": "hcm", "label": "TP. Hồ Chí Minh" },
+    { "code": "ha-noi", "label": "Hà Nội" },
+    { "code": "da-nang", "label": "Đà Nẵng" }
+  ]
+}

@@ -1,6 +1,6 @@
 # API Reference Draft
 
-Community ingestion and anonymous discovery are documented in the [Muse integration guide](../integrations/muse-community-listings.md) and [community API contract](../specs/0015-community-listings/api-contract.md). The served `/openapi.json` includes their schemas and security requirements.
+Community ingestion and anonymous discovery are documented in the [Nai integration guide](../integrations/nai-community-listings.md) and [Contract v3](../integrations/nai-voi/API-CONTRACT.md). The served `/openapi.json` includes their schemas and security requirements.
 
 The Voi API is a JSON HTTP API. Authentication uses a bearer token during development.
 

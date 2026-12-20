@@ -90,7 +90,7 @@ TEST_DATABASE_URL='postgresql://voi:voi@localhost:55487/voi_test?schema=public' 
 
 ## Community listing integration
 
-See [Muse setup and operator commands](../../docs/integrations/muse-community-listings.md)
+See [Nai setup and operator commands](../../docs/integrations/nai-community-listings.md)
 for source configuration, key rotation, dry runs, batch imports, moderation and retention.
 Public discovery uses a separate model from native sessions and does not grant host ownership.
 

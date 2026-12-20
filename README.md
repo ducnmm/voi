@@ -6,13 +6,14 @@ The product direction is:
 
 > A minimal, beautifully designed scheduling app for badminton groups: create a session, invite players, confirm attendance, handle waitlists, organize courts, and split costs.
 
-The primary client is the SwiftUI iOS app. The Fastify API is the source of truth. The responsive Next.js web client in `apps/web` shares the API, accounts and design language with iOS.
+The primary mobile clients are the SwiftUI iOS app (`apps/ios`) and the Jetpack Compose Android app (`apps/android`). The Fastify API is the source of truth. The responsive Next.js web client in `apps/web` shares the API, accounts and design language with mobile.
 
-The web community-discovery experiment adds anonymous browsing and external contact for source-attributed listings supplied by Muse AI. See the [integration guide](docs/integrations/muse-community-listings.md); these listings are separate from native group sessions.
+The community-discovery experience adds browsing and external contact for source-attributed listings ingested autonomously via [Nai](https://github.com/ducnmm/nai) (hot skill in `.nai/skills/voi-community-scan/`). See the [Nai integration guide](docs/integrations/nai-community-listings.md); these listings are separate from native group sessions.
 
 ## Project Layout
 
-- `apps/ios`: SwiftUI iOS app (primary client).
+- `apps/ios`: SwiftUI iOS app.
+- `apps/android`: Kotlin + Jetpack Compose Android app.
 - `apps/api`: TypeScript API (Fastify + Prisma + Postgres).
 - `packages/shared`: shared TypeScript contracts.
 - `docs`: product, architecture, and feature specs.

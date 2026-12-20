@@ -47,8 +47,8 @@ const help = `Community administration (run from apps/api, after build)
 
 source.json: {"id":"pilot-source","externalGroupId":"12345","name":"Group name",
   "url":"https://www.facebook.com/groups/12345/","ingestEnabled":true,"publicEnabled":false}
-New keys are written once to a new mode-0600 file, never stdout. Import into Muse's
-secret store, then remove the file. Keep an existing key active during rotation,
+New keys are written once to a new mode-0600 file, never stdout. Store in your
+Nai secret directory (mode 0600) outside git. Keep an existing key active during rotation,
 verify the new key, then revoke the old key by key ID. Database access is the CLI's
 trust boundary; use an audited operator account, not the bot's credential.
 `;

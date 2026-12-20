@@ -3,7 +3,7 @@
  * Strategy A canonical venue catalog enrichment:
  * Upserts the 3 core Vietnamese areas (TP.HCM, Hà Nội, Đà Nẵng) and all 38 verified
  * badminton venues with district + coordinates + normalized aliases so Map pins and
- * Muse venue matching work cleanly.
+ * Nai venue matching work cleanly.
  */
 import "dotenv/config";
 import { prisma } from "../dist/db/prisma.js";
