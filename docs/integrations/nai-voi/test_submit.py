@@ -164,5 +164,130 @@ class CheckpointAndRunLogTests(unittest.TestCase):
             self.assertEqual(len(summary["recentRuns"]), 1)
 
 
+class CrossPostDedupeTests(unittest.TestCase):
+    def test_dedupes_cross_posts_and_aliases_while_preserving_recheck_and_distinct_branches(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            b1 = Path(tmp) / "batch-1.json"
+            b2 = Path(tmp) / "batch-2.json"
+            catalog = {
+                "venues": [
+                    {"id": "v-theb-hb", "name": "The B – Hòa Bình"},
+                    {"id": "v-theb-uvk", "name": "The B – Ung Văn Khiêm"},
+                ]
+            }
+            recheck = {
+                "src-a": [
+                    {
+                        "sourcePostId": "1001",
+                        "sourceStatus": "RECRUITING",
+                        "startsAt": "2026-12-20T12:00:00.000Z",
+                        "hostPhone": "0911872016",
+                        "venue": {"id": "v-genz", "name": "Sân Cầu Lông GENZ"},
+                    }
+                ]
+            }
+            client.save_state(
+                b1,
+                {
+                    "schemaVersion": 3,
+                    "runId": "nai-dedupe-test",
+                    "dryRun": True,
+                    "items": [
+                        # Recheck update for existing post 1001 -> MUST KEEP
+                        {
+                            "operationId": "op-recheck",
+                            "sourceId": "src-a",
+                            "sourcePostId": "1001",
+                            "action": "UPSERT",
+                            "listing": {
+                                "startsAt": "2026-12-20T19:00:00+07:00",
+                                "venueId": "v-genz",
+                                "hostPhone": "0911872016",
+                            },
+                        },
+                        # Cross-post of same host/time/alias venue -> MUST DROP
+                        {
+                            "operationId": "op-dup-recheck",
+                            "sourceId": "src-b",
+                            "sourcePostId": "2002",
+                            "action": "UPSERT",
+                            "listing": {
+                                "startsAt": "2026-12-20T19:00:00+07:00",
+                                "venueId": None,
+                                "venue": {"name": "GENZ PHẠM VĂN CHIÊU", "areaCode": "hcm"},
+                                "hostPhone": "+84 911.872.016",
+                            },
+                        },
+                        # Distinct host at same venue & time -> MUST KEEP
+                        {
+                            "operationId": "op-other-host",
+                            "sourceId": "src-a",
+                            "sourcePostId": "1003",
+                            "action": "UPSERT",
+                            "listing": {
+                                "startsAt": "2026-12-20T19:00:00+07:00",
+                                "venueId": "v-genz",
+                                "hostPhone": "0988111222",
+                            },
+                        },
+                        # Same host at branch 1 -> MUST KEEP
+                        {
+                            "operationId": "op-branch-1",
+                            "sourceId": "src-a",
+                            "sourcePostId": "1004",
+                            "action": "UPSERT",
+                            "listing": {
+                                "startsAt": "2026-12-20T20:00:00+07:00",
+                                "venueId": "v-theb-hb",
+                                "hostPhone": "0977000111",
+                            },
+                        },
+                        # Same host at DIFFERENT branch at same time -> MUST KEEP
+                        {
+                            "operationId": "op-branch-2",
+                            "sourceId": "src-b",
+                            "sourcePostId": "2005",
+                            "action": "UPSERT",
+                            "listing": {
+                                "startsAt": "2026-12-20T20:00:00+07:00",
+                                "venueId": "v-theb-uvk",
+                                "hostPhone": "0977000111",
+                            },
+                        },
+                    ],
+                },
+            )
+            # Second batch contains only a duplicate of branch 1 -> whole file removed
+            client.save_state(
+                b2,
+                {
+                    "schemaVersion": 3,
+                    "runId": "nai-dedupe-test",
+                    "dryRun": True,
+                    "items": [
+                        {
+                            "operationId": "op-dup-batch",
+                            "sourceId": "src-b",
+                            "sourcePostId": "2006",
+                            "action": "UPSERT",
+                            "listing": {
+                                "startsAt": "2026-12-20T13:00:00.000Z",
+                                "venueId": "v-theb-hb",
+                                "hostPhone": "0977 000 111",
+                            },
+                        }
+                    ],
+                },
+            )
+            state = {"version": 1, "sources": {}, "runs": []}
+            report = client.dedupe_batch_files([b1, b2], catalog=catalog, recheck=recheck, state=state)
+            self.assertEqual(report, {"kept": 4, "dropped": 2, "filesRemaining": 1})
+            self.assertTrue(b1.exists())
+            self.assertFalse(b2.exists())
+            remaining_ops = [it["operationId"] for it in client.load_json(b1)["items"]]
+            self.assertEqual(remaining_ops, ["op-recheck", "op-other-host", "op-branch-1", "op-branch-2"])
+            self.assertEqual(state["sources"]["src-b"]["seenPostIds"], ["2002", "2006"])
+
+
 if __name__ == "__main__":
     unittest.main()

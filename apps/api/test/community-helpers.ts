@@ -113,7 +113,7 @@ export function snapshot(
       feeVnd: 80000,
       requestedPlayers: 3,
       organizerName: "Minh Tuấn",
-      hostPhone: "0909123456",
+      hostPhone: `090${String(1000000 + (postSequence % 8999999))}`,
       sourceStatus: "RECRUITING",
       ...listingOverrides,
     },

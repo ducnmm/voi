@@ -24,6 +24,7 @@ import {
 } from "./community-validation.js";
 import {
   normalizeMapsUrl,
+  normalizeVenueToken,
   resolveOrCreateCommunityVenue,
 } from "./venue-catalog.js";
 import { ingestCommunityImages } from "./community-images.js";
@@ -114,11 +115,53 @@ function canonicalSnapshotHash(
   });
 }
 
+const VENUE_NOISE_TOKENS = new Set([
+  "san",
+  "cau",
+  "long",
+  "clb",
+  "club",
+  "badminton",
+  "nha",
+  "thi",
+  "dau",
+  "quan",
+  "phuong",
+  "duong",
+  "tp",
+  "hcm",
+  "tphcm",
+]);
+
+function significantVenueTokens(name: string | null | undefined): string[] {
+  return normalizeVenueToken(name)
+    .split(" ")
+    .filter((token) => token.length > 0 && !VENUE_NOISE_TOKENS.has(token));
+}
+
+function venuesLikelySame(
+  aVenueId: string,
+  aName: string,
+  bVenueId: string,
+  bName: string
+): boolean {
+  if (aVenueId === bVenueId) return true;
+  const aTokens = significantVenueTokens(aName);
+  const bTokens = significantVenueTokens(bName);
+  if (aTokens.length === 0 || bTokens.length === 0) return false;
+  const setA = new Set(aTokens);
+  const setB = new Set(bTokens);
+  const [smaller, larger] = setA.size <= setB.size ? [setA, setB] : [setB, setA];
+  if (![...smaller].some((token) => token.length >= 3)) return false;
+  return [...smaller].every((token) => larger.has(token));
+}
+
 async function applyItem(
   db: Db,
   raw: unknown,
   base: CommunityItemResult,
   dryRun: boolean,
+  allowedSourceIds: readonly string[],
   persistedImageUrls?: string[]
 ): Promise<CommunityItemResult> {
   const parsed = CommunityIngestItemSchema.safeParse(raw);
@@ -307,6 +350,41 @@ async function applyItem(
     );
   }
 
+  // Deduplicate cross-posts / re-posts by the same host at the same venue & start time.
+  if (!existing && normalizedPhone) {
+    if (!dryRun) {
+      await db.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`community-dedupe:${normalizedPhone}:${startsAt.toISOString()}`}, 0))::text`;
+    }
+    const candidates = await db.communityListing.findMany({
+      where: {
+        publicationStatus: "PUBLISHED",
+        sourceStatus: { in: ["RECRUITING", "UNKNOWN", "FULL"] },
+        hostPhone: normalizedPhone,
+        startsAt,
+      },
+      include: { source: true, venue: true },
+      orderBy: [{ firstSeenAt: "asc" }, { id: "asc" }],
+      take: 20,
+    });
+    const duplicate = candidates.find((candidate) =>
+      venuesLikelySame(
+        resolvedVenue.venue.id,
+        resolvedVenue.venue.name,
+        candidate.venueId,
+        candidate.venue.name
+      )
+    );
+    if (duplicate) {
+      if (resolvedVenue.created && !dryRun) {
+        await db.venue.delete({ where: { id: resolvedVenue.venue.id } });
+      }
+      const visibleToClient = allowedSourceIds.includes(duplicate.sourceId);
+      const deduped = resultFor(base, duplicate, duplicate.source, now, visibleToClient);
+      deduped.warnings.push("DUPLICATE_CROSS_POST");
+      return { ...deduped, outcome: "unchanged" };
+    }
+  }
+
   const skillLevels = normalizeSkillLevels(snapshot.skillLevels);
   const title =
     snapshot.title ?? `${resolvedVenue.venue.name} · ${formatSkillLevels(skillLevels)}`;
@@ -491,7 +569,14 @@ export async function ingestCommunityBatch(
               };
             }
           }
-          const applied = await applyItem(tx, raw, base, batch.dryRun, persistedImageUrls);
+          const applied = await applyItem(
+            tx,
+            raw,
+            base,
+            batch.dryRun,
+            client.sourceIds,
+            persistedImageUrls
+          );
           if (!batch.dryRun && operationId) {
             await tx.communityIngestOperation.create({
               data: {

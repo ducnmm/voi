@@ -44,16 +44,35 @@ if [ ! -f "$KEY_FILE" ] && [ -z "${VOI_INTEGRATION_KEY:-}" ]; then
 fi
 
 MCP_CONFIG_FILE=""
+LOCK_DIR="$CONFIG_DIR/.scan.lock"
+LOCK_HELD=0
 cleanup() {
   if [ -n "$MCP_CONFIG_FILE" ] && [ -f "$MCP_CONFIG_FILE" ]; then
     rm -f "$MCP_CONFIG_FILE"
   fi
-  if [ "$KEEP_RUNNING" != "1" ]; then
-    echo "Freezing Nai box '$BOX_NAME' back to 0 RAM..."
-    nai stop "$BOX_NAME" >/dev/null 2>&1 || true
+  if [ "$LOCK_HELD" = "1" ]; then
+    if [ "$KEEP_RUNNING" != "1" ]; then
+      echo "Freezing Nai box '$BOX_NAME' back to 0 RAM..."
+      nai stop "$BOX_NAME" >/dev/null 2>&1 || true
+    fi
+    rm -rf "$LOCK_DIR"
   fi
 }
 trap cleanup EXIT
+
+# Prevent overlapping scheduled/manual runs on the same Nai box
+mkdir -p "$CONFIG_DIR"
+if ! mkdir "$LOCK_DIR" 2>/dev/null; then
+  OLD_PID="$(cat "$LOCK_DIR/pid" 2>/dev/null || true)"
+  if [ -n "$OLD_PID" ] && kill -0 "$OLD_PID" 2>/dev/null; then
+    echo "Another Nai scan (PID $OLD_PID) is already running; skipping overlapping run." >&2
+    exit 0
+  fi
+  rm -rf "$LOCK_DIR"
+  mkdir "$LOCK_DIR"
+fi
+echo "$$" > "$LOCK_DIR/pid"
+LOCK_HELD=1
 
 # Stage 1: Deterministic host pre-fetch (keeps voi-key off the LLM path)
 mkdir -p "$RUN_DIR"
@@ -178,7 +197,16 @@ shopt -u nullglob
 if [ "${#BATCH_FILES[@]}" -eq 0 ]; then
   echo "No new batch-*.json files produced in this scan."
 else
-  for batch_file in "${BATCH_FILES[@]}"; do
+  echo "  -> Deduplicating cross-posts across ${#BATCH_FILES[@]} batch file(s)..."
+  python3 "$SUBMIT" dedupe \
+    --config "$CONFIG_PATH" \
+    --catalog-file "$RUN_DIR/catalog.json" \
+    --recheck-file "$RUN_DIR/recheck.json" \
+    --files "${BATCH_FILES[@]}"
+  shopt -s nullglob
+  BATCH_FILES=("$RUN_DIR"/batch-*.json)
+  shopt -u nullglob
+  for batch_file in ${BATCH_FILES[@]+"${BATCH_FILES[@]}"}; do
     echo "  -> Validating $(basename "$batch_file")..."
     python3 "$SUBMIT" validate --config "$CONFIG_PATH" --file "$batch_file"
     echo "  -> API dry-run $(basename "$batch_file")..."

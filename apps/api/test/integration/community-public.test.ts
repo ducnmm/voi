@@ -187,6 +187,7 @@ describe("community feed filters and privacy", () => {
             startsAt,
             venueId: fixture.venue.id,
             skillLevels: ["NEWBIE", "YEU"],
+            hostPhone: `090912345${i}`,
           }
         )
       );
@@ -216,6 +217,7 @@ describe("community feed filters and privacy", () => {
           startsAt,
           venueId: fixture.venue.id,
           skillLevels: ["TBK", "KHA"],
+          hostPhone: "0909123459",
         }
       )
     );

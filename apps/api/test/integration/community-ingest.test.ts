@@ -606,4 +606,79 @@ describe("community observation ordering and freshness", () => {
         .publicationStatus
     ).toBe("SUPPRESSED");
   });
+
+  it("deduplicates cross-posts and re-posts sharing hostPhone, venue, and startsAt without leaving orphan venues", async () => {
+    const secondSource = await prisma.communitySource.create({
+      data: {
+        externalGroupId: "555555555555555",
+        name: "Second HCM Badminton Group",
+        url: "https://www.facebook.com/groups/555555555555555/",
+        publicEnabled: true,
+      },
+    });
+    await prisma.integrationClient.update({
+      where: { id: fixture.client.id },
+      data: { sourceIds: [fixture.source.id, secondSource.id] },
+    });
+
+    const startsAt = isoAfter(36 * HOUR);
+    const first = await ingest(
+      app,
+      fixture.token,
+      snapshot(fixture, {}, { startsAt, hostPhone: "0911872016", venueId: fixture.venue.id })
+    );
+    expect(first.outcome).toBe("created");
+
+    // Same host cross-posts the exact same session into a second Facebook group
+    const crossPostId = "999888777666111";
+    const crossPost = await ingest(
+      app,
+      fixture.token,
+      snapshot(
+        fixture,
+        {
+          sourceId: secondSource.id,
+          sourcePostId: crossPostId,
+          sourceUrl: `https://www.facebook.com/groups/${secondSource.externalGroupId}/posts/${crossPostId}/`,
+        },
+        {
+          startsAt,
+          hostPhone: "+84 911 872 016",
+          venueId: null,
+          venue: { name: "Kỳ Hòa Quận 10", areaCode: AREA },
+        }
+      )
+    );
+    expect(crossPost.outcome).toBe("unchanged");
+    expect(crossPost.listingId).toBe(first.listingId);
+    expect(crossPost.warnings).toContain("DUPLICATE_CROSS_POST");
+    expect(await prisma.communityListing.count()).toBe(1);
+    expect(await prisma.venue.count({ where: { status: "UNVERIFIED" } })).toBe(0);
+
+    // Different host at the same venue & time must still be created normally
+    const otherHost = await ingest(
+      app,
+      fixture.token,
+      snapshot(fixture, {}, { startsAt, hostPhone: "0988777666", venueId: fixture.venue.id })
+    );
+    expect(otherHost.outcome).toBe("created");
+
+    // Same host at a different venue branch at the same time must still be created normally
+    const otherVenuePost = await ingest(
+      app,
+      fixture.token,
+      snapshot(
+        fixture,
+        {},
+        {
+          startsAt,
+          hostPhone: "0911872016",
+          venueId: null,
+          venue: { name: "Sân cầu lông Thanh Đa", areaCode: AREA },
+        }
+      )
+    );
+    expect(otherVenuePost.outcome).toBe("created");
+    expect(await prisma.communityListing.count()).toBe(3);
+  });
 });

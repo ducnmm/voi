@@ -13,6 +13,7 @@ import random
 import re
 import sys
 import time
+import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -31,6 +32,191 @@ VALID_SKILL_LEVELS = {
 
 MAX_SEEN_POSTS_PER_SOURCE = 200
 MAX_RUN_HISTORY = 50
+
+VENUE_NOISE_TOKENS = {
+    "san",
+    "cau",
+    "long",
+    "clb",
+    "club",
+    "badminton",
+    "nha",
+    "thi",
+    "dau",
+    "quan",
+    "phuong",
+    "duong",
+    "tp",
+    "hcm",
+    "tphcm",
+}
+
+
+def normalize_vn_phone(raw):
+    if not isinstance(raw, str):
+        return None
+    digits = re.sub(r"[^0-9+]", "", raw.strip())
+    if digits.startswith("+84"):
+        digits = "0" + digits[3:]
+    elif digits.startswith("84") and len(digits) >= 10:
+        digits = "0" + digits[2:]
+    digits = re.sub(r"[^0-9]", "", digits)
+    if re.fullmatch(r"0[0-9]{8,10}", digits):
+        return digits
+    return None
+
+
+def normalize_venue_token(text):
+    if not isinstance(text, str) or not text.strip():
+        return ""
+    decomposed = unicodedata.normalize("NFD", text)
+    stripped = "".join(ch for ch in decomposed if unicodedata.category(ch) != "Mn")
+    stripped = stripped.replace("đ", "d").replace("Đ", "D").lower()
+    stripped = re.sub(r"\bthe\s*b\b", "theb", stripped)
+    stripped = re.sub(r"^(?:san\s+)?cau\s+long\s+|^san\s+|^clb\s+cau\s+long\s+", "", stripped)
+    stripped = re.sub(r"[^a-z0-9]+", " ", stripped).strip()
+    return re.sub(r"\s+", " ", stripped)
+
+
+def significant_venue_tokens(name):
+    return [tok for tok in normalize_venue_token(name).split(" ") if tok and tok not in VENUE_NOISE_TOKENS]
+
+
+def venues_likely_same(a_id, a_name, b_id, b_name):
+    if a_id and b_id and a_id == b_id:
+        return True
+    a_tokens = significant_venue_tokens(a_name)
+    b_tokens = significant_venue_tokens(b_name)
+    if not a_tokens or not b_tokens:
+        return False
+    set_a, set_b = set(a_tokens), set(b_tokens)
+    smaller, larger = (set_a, set_b) if len(set_a) <= len(set_b) else (set_b, set_a)
+    if not any(len(tok) >= 3 for tok in smaller):
+        return False
+    return smaller.issubset(larger)
+
+
+def canonical_start_minute(iso_str):
+    if not isinstance(iso_str, str) or not iso_str.strip():
+        return None
+    raw = iso_str.strip()
+    if raw.endswith("Z"):
+        raw = raw[:-1] + "+00:00"
+    try:
+        parsed = dt.datetime.fromisoformat(raw)
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=dt.timezone.utc)
+    return int(parsed.astimezone(dt.timezone.utc).timestamp() // 60)
+
+
+def dedupe_batch_files(batch_paths, *, catalog=None, recheck=None, state=None):
+    """Deduplicates cross-posts/re-posts by (hostPhone, venue, startsAt) across batch files.
+
+    Preserves updates to already-published post IDs from recheck, drops duplicate cross-posts
+    (recording their post IDs in state.seenPostIds without storing any PII), and rewrites or
+    removes emptied batch files atomically with mode 0600.
+    """
+    venue_names = {}
+    if isinstance(catalog, dict):
+        for v in catalog.get("venues", []):
+            if isinstance(v, dict) and v.get("id") and v.get("name"):
+                venue_names[v["id"]] = v["name"]
+
+    known_posts = set()
+    active_sessions = []
+    if isinstance(recheck, dict):
+        for sid, listings in recheck.items():
+            if not isinstance(listings, list):
+                continue
+            for entry in listings:
+                if not isinstance(entry, dict):
+                    continue
+                pid = entry.get("sourcePostId")
+                if sid and pid:
+                    known_posts.add((str(sid), str(pid)))
+                if entry.get("sourceStatus") in {"DELETED", "CANCELLED"}:
+                    continue
+                phone = normalize_vn_phone(entry.get("hostPhone"))
+                start_min = canonical_start_minute(entry.get("startsAt"))
+                v = entry.get("venue") or {}
+                vid = v.get("id")
+                vname = v.get("name") or (venue_names.get(vid) if vid else "")
+                if phone and start_min is not None and (vid or vname):
+                    active_sessions.append((phone, start_min, vid, vname))
+
+    kept_total = 0
+    dropped_total = 0
+    remaining_files = 0
+    dropped_posts_by_source = {}
+
+    for raw_path in batch_paths:
+        path = Path(raw_path).expanduser()
+        payload = load_json(path)
+        items = payload.get("items", [])
+        kept_items = []
+        for item in items:
+            if not isinstance(item, dict) or item.get("action") != "UPSERT":
+                kept_items.append(item)
+                continue
+            sid = str(item.get("sourceId") or "")
+            pid = str(item.get("sourcePostId") or "")
+            listing = item.get("listing") or {}
+            phone = normalize_vn_phone(listing.get("hostPhone"))
+            start_min = canonical_start_minute(listing.get("startsAt"))
+            vid = listing.get("venueId")
+            vobj = listing.get("venue") if isinstance(listing.get("venue"), dict) else {}
+            vname = vobj.get("name") or (venue_names.get(vid) if vid else "")
+
+            if (sid, pid) in known_posts:
+                kept_items.append(item)
+                if phone and start_min is not None and (vid or vname):
+                    active_sessions.append((phone, start_min, vid, vname))
+                continue
+
+            is_dup = False
+            if phone and start_min is not None and (vid or vname):
+                for s_phone, s_min, s_vid, s_vname in active_sessions:
+                    if s_phone == phone and s_min == start_min and venues_likely_same(vid, vname, s_vid, s_vname):
+                        is_dup = True
+                        break
+            if is_dup:
+                dropped_total += 1
+                if sid and pid:
+                    dropped_posts_by_source.setdefault(sid, []).append(pid)
+            else:
+                kept_items.append(item)
+                if phone and start_min is not None and (vid or vname):
+                    active_sessions.append((phone, start_min, vid, vname))
+
+        kept_total += len(kept_items)
+        if not kept_items:
+            path.unlink(missing_ok=True)
+        else:
+            remaining_files += 1
+            if len(kept_items) != len(items):
+                payload["items"] = kept_items
+                save_state(path, payload)
+
+    if isinstance(state, dict) and dropped_posts_by_source:
+        sources_state = state.setdefault("sources", {})
+        for sid, pids in dropped_posts_by_source.items():
+            entry = sources_state.setdefault(
+                sid,
+                {
+                    "lastRunAt": None,
+                    "lastSuccessAt": None,
+                    "lastRunId": None,
+                    "lastPostId": None,
+                    "seenPostIds": [],
+                    "consecutiveFailures": 0,
+                },
+            )
+            existing = [p for p in entry.get("seenPostIds", []) if p not in pids]
+            entry["seenPostIds"] = (existing + list(dict.fromkeys(pids)))[-MAX_SEEN_POSTS_PER_SOURCE:]
+
+    return {"kept": kept_total, "dropped": dropped_total, "filesRemaining": remaining_files}
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -340,11 +526,14 @@ def print_result(value):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=["validate", "batch", "get", "recheck", "catalog", "state", "summary"])
+    parser.add_argument("command", choices=["validate", "dedupe", "batch", "get", "recheck", "catalog", "state", "summary"])
     parser.add_argument("--config", required=True)
     parser.add_argument("--key-file", help="Secret file; alternatively VOI_INTEGRATION_KEY")
     parser.add_argument("--state-file", help="Local checkpoint & run-log JSON path (overrides config.stateFile)")
     parser.add_argument("--file", help="Prepared Voi batch JSON")
+    parser.add_argument("--files", nargs="+", help="Prepared Voi batch JSON files for dedupe")
+    parser.add_argument("--catalog-file", help="Pre-fetched catalog.json path for dedupe")
+    parser.add_argument("--recheck-file", help="Pre-fetched recheck.json path for dedupe")
     parser.add_argument("--apply", action="store_true", help="Apply batch; default is dryRun")
     parser.add_argument("--id", help="Voi listing ID for get")
     parser.add_argument("--source-id", help="Configured source ID for recheck/state")
@@ -381,6 +570,19 @@ def main():
     if args.command == "summary":
         state = load_state(state_path)
         print_result(build_summary(state, config))
+        return 0
+
+    if args.command == "dedupe":
+        batch_files = args.files or ([args.file] if args.file else [])
+        if not batch_files:
+            raise ValueError("--files or --file required for dedupe")
+        catalog = load_json(args.catalog_file) if args.catalog_file and Path(args.catalog_file).expanduser().exists() else None
+        recheck = load_json(args.recheck_file) if args.recheck_file and Path(args.recheck_file).expanduser().exists() else None
+        state = load_state(state_path) if state_path is not None else None
+        report = dedupe_batch_files(batch_files, catalog=catalog, recheck=recheck, state=state)
+        if state_path is not None and report["dropped"] > 0:
+            save_state(state_path, state)
+        print_result(report)
         return 0
 
     origin = origin_url(config.get("apiOrigin", "https://api-voi.up.railway.app"))

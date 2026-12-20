@@ -13,6 +13,8 @@
 
   <key>EnvironmentVariables</key>
   <dict>
+    <key>HOME</key>
+    <string>/Users/YOUR_USER</string>
     <key>PATH</key>
     <string>/Users/YOUR_USER/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
     <key>VOI_NAI_BOX</key>
@@ -28,8 +30,8 @@
   <integer>7200</integer>
 
   <key>StandardOutPath</key>
-  <string>/tmp/voi-nai-scan.out.log</string>
+  <string>/Users/YOUR_USER/Library/Logs/voi-nai-scan.out.log</string>
   <key>StandardErrorPath</key>
-  <string>/tmp/voi-nai-scan.err.log</string>
+  <string>/Users/YOUR_USER/Library/Logs/voi-nai-scan.err.log</string>
 </dict>
 </plist>

@@ -32,6 +32,7 @@ Collect upcoming Vietnamese badminton drop-in posts from configured Facebook gro
 - **Never** message, comment on, react to, or post in Facebook groups. Read-only browsing only.
 - **Never** invent dates, skill levels, branches, or GPS coordinates.
 - **Strictly respect configured `areas` in `runtime.json`:** If `runtime.json` limits `areas` (e.g. `["hcm"]` only), **SKIP** every post located outside those configured areas (for example, when `areas` is `hcm` only, keep only TP. Hồ Chí Minh / TP. Thủ Đức / districts of TP.HCM and skip Hà Nội, Đà Nẵng, Bình Dương, Đồng Nai, and other provinces). Always set `venue.areaCode` to a configured area code when proposing a new venue.
+- **Deduplicate cross-posts before writing batches:** Hosts frequently cross-post the exact same session into multiple groups or re-post it in the same group. If two posts share the same `(hostPhone, venue, startsAt)` across any scanned groups or with an active item in `recheck.json`, keep **only ONE** canonical post (prefer the existing `recheck.json` post if already published, otherwise the richest/newest post) and skip the duplicate cross-posts.
 
 ## Step-by-Step Execution Loop
 
