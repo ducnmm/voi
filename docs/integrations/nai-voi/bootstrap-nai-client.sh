@@ -36,9 +36,15 @@ while [ $# -gt 0 ]; do
   shift
 done
 
+SSH_KEY="${VOI_RAILWAY_SSH_KEY:-$HOME/.ssh/voi_railway_ed25519}"
+
 run_admin() {
   if [ "$USE_RAILWAY" = "1" ]; then
-    (cd "$API_DIR" && npx railway run --service api node scripts/community-admin.mjs "$@")
+    local ssh_args=(-s api)
+    if [ -f "$SSH_KEY" ]; then
+      ssh_args=(-i "$SSH_KEY" -s api)
+    fi
+    npx railway ssh "${ssh_args[@]}" -- node apps/api/scripts/community-admin.mjs "$@" | tr -d '\r' | sed -n '/^{/,/^}/p'
   else
     (cd "$API_DIR" && node scripts/community-admin.mjs "$@")
   fi
@@ -97,7 +103,20 @@ if [ ! -f "$KEY_FILE" ] || [ "$ROTATE" = "1" ]; then
     TARGET_KEY="$KEY_FILE.new"
     rm -f "$TARGET_KEY"
   fi
-  run_admin key:issue --client "$CLIENT_ID" --out "$TARGET_KEY" --days "$DAYS" --actor "$ACTOR"
+  if [ "$USE_RAILWAY" = "1" ]; then
+    REMOTE_TMP="/tmp/voi-nai-key-$$"
+    run_admin key:issue --client "$CLIENT_ID" --out "$REMOTE_TMP" --days "$DAYS" --actor "$ACTOR"
+    ssh_args=(-s api)
+    if [ -f "$SSH_KEY" ]; then
+      ssh_args=(-i "$SSH_KEY" -s api)
+    fi
+    umask 077
+    npx railway ssh "${ssh_args[@]}" -- sh -c "cat '$REMOTE_TMP' && rm -f '$REMOTE_TMP'" \
+      | tr -d '\r' | grep -E '^voi_int\.' > "$TARGET_KEY"
+    chmod 600 "$TARGET_KEY"
+  else
+    run_admin key:issue --client "$CLIENT_ID" --out "$TARGET_KEY" --days "$DAYS" --actor "$ACTOR"
+  fi
   if [ "$TARGET_KEY" != "$KEY_FILE" ]; then
     mv "$TARGET_KEY" "$KEY_FILE"
     chmod 600 "$KEY_FILE"
