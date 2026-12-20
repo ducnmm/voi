@@ -67,13 +67,24 @@ if [ -f "$KEY_FILE" ]; then
   KEY_ARGS=(--key-file "$KEY_FILE")
   KEY_FILE_ARG="$KEY_FILE"
 fi
-python3 "$SUBMIT" catalog --config "$CONFIG_PATH" ${KEY_ARGS[@]+"${KEY_ARGS[@]}"} > "$RUN_DIR/catalog.json"
+RAW_CATALOG="$RUN_DIR/catalog.raw.json"
+python3 "$SUBMIT" catalog --config "$CONFIG_PATH" ${KEY_ARGS[@]+"${KEY_ARGS[@]}"} > "$RAW_CATALOG"
 python3 "$SUBMIT" state --config "$CONFIG_PATH" > "$RUN_DIR/state.json"
 
-python3 - "$CONFIG_PATH" "$SUBMIT" "$RUN_DIR/recheck.json" "$KEY_FILE_ARG" <<'PY'
+python3 - "$CONFIG_PATH" "$SUBMIT" "$RAW_CATALOG" "$RUN_DIR/catalog.json" "$RUN_DIR/recheck.json" "$KEY_FILE_ARG" <<'PY'
 import json, subprocess, sys
-cfg_path, submit_path, out_path, key_file = sys.argv[1:5]
+cfg_path, submit_path, raw_cat_path, out_cat_path, out_recheck_path, key_file = sys.argv[1:7]
 cfg = json.load(open(cfg_path, encoding="utf-8"))
+allowed_areas = {a["code"] for a in cfg.get("areas", []) if isinstance(a, dict) and a.get("code")}
+
+catalog = json.load(open(raw_cat_path, encoding="utf-8"))
+if allowed_areas:
+    catalog["areas"] = [a for a in catalog.get("areas", []) if a.get("code") in allowed_areas]
+    catalog["venues"] = [v for v in catalog.get("venues", []) if v.get("areaCode") in allowed_areas]
+with open(out_cat_path, "w", encoding="utf-8") as fh:
+    json.dump(catalog, fh, ensure_ascii=False, indent=2)
+    fh.write("\n")
+
 rechecks = {}
 for src in cfg.get("sources", []):
     sid = src.get("sourceId")
@@ -83,13 +94,25 @@ for src in cfg.get("sources", []):
     if key_file:
         cmd += ["--key-file", key_file]
     res = subprocess.check_output(cmd, text=True)
-    rechecks[sid] = json.loads(res).get("listings", [])
-with open(out_path, "w", encoding="utf-8") as fh:
+    listings = json.loads(res).get("listings", [])
+    if allowed_areas:
+        listings = [
+            it for it in listings
+            if not (it.get("venue") or {}).get("areaCode")
+            or (it.get("venue") or {}).get("areaCode") in allowed_areas
+        ]
+    rechecks[sid] = listings
+with open(out_recheck_path, "w", encoding="utf-8") as fh:
     json.dump(rechecks, fh, ensure_ascii=False, indent=2)
     fh.write("\n")
 total = sum(len(v) for v in rechecks.values())
-print(f"      Catalog ready; {total} listing(s) queued for recheck across {len(rechecks)} source(s).")
+area_label = ",".join(sorted(allowed_areas)) if allowed_areas else "all"
+print(
+    f"      Catalog ready ({len(catalog.get('venues', []))} venues in areas=[{area_label}]); "
+    f"{total} listing(s) queued for recheck across {len(rechecks)} source(s)."
+)
 PY
+rm -f "$RAW_CATALOG"
 chmod 600 "$RUN_DIR/catalog.json" "$RUN_DIR/state.json" "$RUN_DIR/recheck.json"
 
 # Stage 2: Wake Nai box and run browser extraction agent
@@ -104,7 +127,7 @@ else
 fi
 nai skill add "$REPO_ROOT/.nai/skills/voi-community-scan" >/dev/null 2>&1 || true
 
-PROMPT="Follow hot skill voi-community-scan (/workspace/.nai/skills/voi-community-scan/SKILL.md). Read pre-fetched /home/nai/.config/voi-nai/run/{catalog,state,recheck}.json and /home/nai/.config/voi-nai/runtime.json, scan the configured Facebook groups, write validated Contract v3 batch files to /home/nai/.config/voi-nai/run/batch-1.json (and batch-2.json if >25 items), and validate them offline with /workspace/docs/integrations/nai-voi/submit.py validate. Do NOT call submit.py batch or read voi-key."
+PROMPT="Follow hot skill voi-community-scan (/workspace/.nai/skills/voi-community-scan/SKILL.md). Read pre-fetched /home/nai/.config/voi-nai/run/{catalog,state,recheck}.json and /home/nai/.config/voi-nai/runtime.json, scan only the configured sources and keep ONLY posts inside the configured areas in runtime.json, enrich recheck items with any missing public hostPhone/organizerName/feeVnd/imageUrls, write validated Contract v3 batch files to /home/nai/.config/voi-nai/run/batch-1.json (and batch-2.json if >25 items), and validate them offline with /workspace/docs/integrations/nai-voi/submit.py validate. Do NOT call submit.py batch or read voi-key."
 
 if [ -n "${NAI_AGENT_CMD:-}" ]; then
   MCP_CONFIG_FILE="$(mktemp -t voi-nai-mcp.XXXXXX.json)"

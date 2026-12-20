@@ -31,6 +31,7 @@ Collect upcoming Vietnamese badminton drop-in posts from configured Facebook gro
 - **Never** attempt to solve or bypass a CAPTCHA, 2FA challenge, or Facebook security checkpoint. Immediately call `ask_human` so the operator completes it in Live Viewer / `Nai.app`, then resume on Hand Back.
 - **Never** message, comment on, react to, or post in Facebook groups. Read-only browsing only.
 - **Never** invent dates, skill levels, branches, or GPS coordinates.
+- **Strictly respect configured `areas` in `runtime.json`:** If `runtime.json` limits `areas` (e.g. `["hcm"]` only), **SKIP** every post located outside those configured areas (for example, when `areas` is `hcm` only, keep only TP. Hồ Chí Minh / TP. Thủ Đức / districts of TP.HCM and skip Hà Nội, Đà Nẵng, Bình Dương, Đồng Nai, and other provinces). Always set `venue.areaCode` to a configured area code when proposing a new venue.
 
 ## Step-by-Step Execution Loop
 
@@ -54,12 +55,12 @@ Facebook virtualizes its feed (removing earlier DOM nodes as you scroll) and oft
    - Click visible `"Xem thêm"` / `"See more"` buttons inside top-level `[role="article"]` elements so truncated addresses, fees, and phone numbers expand.
    - Dispatch `pointerover` / `mouseover` / `focus` on timestamp `a` elements inside each article to trigger Facebook's lazy `href` binding for `/posts/<id>/` or `/permalink/<id>/`.
    - Extract: `postId`, `author` (first header link/strong text), full expanded `text`, regex-matched Vietnamese mobile/Zalo `phones`, and up to 4 candidate court `imgs` (`scontent` URLs with `naturalWidth >= 380 && naturalHeight >= 250`, excluding QR/avatar images).
-4. **Target coverage:** Collect **all** clear upcoming badminton recruitment posts per group (typically 4–10 per active group). Skip posts already in `seenPostIds` unless their status (`FULL`/`CANCELLED`), phone, or details changed.
+4. **Target coverage:** Collect **all** clear upcoming badminton recruitment posts per group **inside the configured `areas`** (typically 4–12 per active group). Skip posts already in `seenPostIds` unless they are in `recheck.json`, their status (`FULL`/`CANCELLED`) changed, or key public fields (`hostPhone`, `organizerName`, `feeVnd`, `imageUrls`) were missing on the previous pass.
 
 ### 4. Process Recheck Queue
 
 For each listing in `/home/nai/.config/voi-nai/run/recheck.json`:
-- Open its `sourceUrl` and inspect status (`RECRUITING`, `FULL`, `CANCELLED`).
+- Open its `sourceUrl` (or inspect it if already captured during the group scroll) and verify status (`RECRUITING`, `FULL`, `CANCELLED`) plus any previously missing public contact (`hostPhone`), `organizerName`, `feeVnd`, or court `imageUrls`.
 - Emit an `UPSERT` item with a fresh `operationId` and current `observedAt`.
 - Emit `"action": "SOURCE_DELETED"` **only** when Facebook explicitly confirms deletion while authenticated.
 
